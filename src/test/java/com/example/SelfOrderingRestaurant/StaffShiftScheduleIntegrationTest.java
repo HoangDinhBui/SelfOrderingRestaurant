@@ -1,5 +1,6 @@
 package com.example.SelfOrderingRestaurant;
 
+import com.example.SelfOrderingRestaurant.Dto.Request.ShiftRequestDTO.ShiftRegistrationDTO;
 import com.example.SelfOrderingRestaurant.Dto.Response.ShiftResponseDTO.StaffShiftAssignmentDTO;
 import com.example.SelfOrderingRestaurant.Entity.Shift;
 import com.example.SelfOrderingRestaurant.Entity.Staff;
@@ -74,6 +75,22 @@ public class StaffShiftScheduleIntegrationTest {
     public void defaultShiftsAreSeededOnAnEmptyDatabase() {
         List<String> names = shiftRepository.findAll().stream().map(Shift::getName).toList();
         assertTrue(names.containsAll(List.of("Ca sáng", "Ca chiều", "Ca tối")), names.toString());
+    }
+
+    @Test
+    public void staffRegistrationCreatesOnlyTheSelectedDay() {
+        Staff employee = staff("Single-day registration");
+        ShiftRegistrationDTO request = new ShiftRegistrationDTO();
+        request.setShiftId(morning.getShiftId());
+        request.setDate(tomorrow);
+
+        var response = staffShiftService.registerShift(employee, request);
+
+        List<StaffShift> assignments = staffShiftRepository.findByStaffAndDateBetween(
+                employee, tomorrow, tomorrow.plusDays(6));
+        assertEquals(1, assignments.size());
+        assertEquals(tomorrow, assignments.getFirst().getDate());
+        assertEquals(List.of(assignments.getFirst().getStaffShiftKey()), response.get("registeredShiftIds"));
     }
 
     @Test

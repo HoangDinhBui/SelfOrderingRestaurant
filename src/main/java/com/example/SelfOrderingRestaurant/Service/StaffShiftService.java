@@ -16,7 +16,6 @@ import com.example.SelfOrderingRestaurant.Repository.StaffRepository;
 import com.example.SelfOrderingRestaurant.Repository.StaffShiftRepository;
 import com.example.SelfOrderingRestaurant.Repository.UserRepository;
 import com.example.SelfOrderingRestaurant.Service.Imp.IStaffShiftService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -24,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -84,96 +82,17 @@ public class StaffShiftService implements IStaffShiftService {
     }
 
     @Transactional
+    @Override
     public Map<String, Object> registerShift(Staff staff, ShiftRegistrationDTO registration) {
         if (staff == null) {
             throw new UnauthorizedException("Staff not found");
         }
-
-        LocalDate today = LocalDate.now();
-        LocalDate restrictionStart = today.minusDays(7);
-        List<StaffShift> recentShifts = staffShiftRepository.findByStaffAndDateBetween(staff, restrictionStart, today);
-        if (!recentShifts.isEmpty() && registration.getDate().isEqual(today)) {
-            throw new BadRequestException("Cannot register new shift. You must wait 7 days since your last shift registration.");
+        if (registration.getDate() == null || registration.getShiftId() == null) {
+            throw new BadRequestException("Shift and date are required");
         }
 
-        Shift shift = shiftRepository.findById(registration.getShiftId())
-                .orElseThrow(() -> new ResourceNotFoundException("Shift with ID " + registration.getShiftId() + " not found"));
-
-        Map<String, Object> response = new HashMap<>();
-        List<Integer> registeredShiftIds = new ArrayList<>();
-
-        LocalDate startDate = registration.getDate();
-        for (int i = 0; i < 7; i++) {
-            LocalDate currentDate = startDate.plusDays(i);
-
-            // Kiểm tra xem nhân viên đã đăng ký ca trong ngày chưa
-            StaffShift existingShift = staffShiftRepository.findByStaffAndShiftAndDate(staff, shift, currentDate);
-            if (existingShift != null) {
-                continue;
-            }
-
-            // Kiểm tra số lượng nhân viên trong ca
-            List<StaffShift> shiftRegistrations = staffShiftRepository.findByDateAndShift(currentDate, shift);
-            if (shiftRegistrations.size() >= MAX_STAFF_PER_SHIFT) {
-                continue;
-            }
-
-            if (overlapsOwnShifts(staff, shift, currentDate)) {
-                continue;
-            }
-
-            // Đăng ký ca
-            StaffShift staffShift = new StaffShift();
-            staffShift.setStaff(staff);
-            staffShift.setShift(shift);
-            staffShift.setDate(currentDate);
-            staffShift.setStatus(StaffShiftStatus.ASSIGNED);
-
-            try {
-                staffShift = staffShiftRepository.save(staffShift);
-                registeredShiftIds.add(staffShift.getStaffShiftKey());
-            } catch (Exception e) {
-                throw new BadRequestException("Failed to register shift for date " + currentDate + ": " + e.getMessage());
-            }
-        }
-
-        if (registeredShiftIds.isEmpty()) {
-            throw new BadRequestException("No shifts were registered: they are full, already yours, or overlap your other shifts.");
-        }
-
-        response.put("registeredShiftIds", registeredShiftIds);
-        return response;
-    }
-
-    @Transactional
-    private StaffShift registerSingleShift(Staff staff, ShiftRegistrationDTO registration) {
-        Shift shift = shiftRepository.findById(registration.getShiftId())
-                .orElseThrow(() -> new ResourceNotFoundException("Shift with ID " + registration.getShiftId() + " not found"));
-
-        StaffShift existingShift = staffShiftRepository.findByStaffAndShiftAndDate(
-                staff, shift, registration.getDate());
-        if (existingShift != null) {
-            throw new BadRequestException("Already registered for shift " + shift.getName() + " on " + registration.getDate());
-        }
-
-        List<StaffShift> shiftsOnSameDay = staffShiftRepository.findByStaffAndDate(staff, registration.getDate());
-        boolean hasOverlap = shiftsOnSameDay.stream().anyMatch(ss -> {
-            Shift existingShiftObj = ss.getShift();
-            return (shift.getStartTime().isBefore(existingShiftObj.getEndTime()) &&
-                    shift.getEndTime().isAfter(existingShiftObj.getStartTime()));
-        });
-
-        if (hasOverlap) {
-            throw new BadRequestException("Shift " + shift.getName() + " overlaps with an existing shift on " + registration.getDate());
-        }
-
-        StaffShift staffShift = new StaffShift();
-        staffShift.setStaff(staff);
-        staffShift.setShift(shift);
-        staffShift.setDate(registration.getDate());
-        staffShift.setStatus(StaffShiftStatus.ASSIGNED);
-
-        return staffShift;
+        StaffShift saved = assignShift(staff.getStaffId(), registration.getShiftId(), registration.getDate());
+        return Map.of("registeredShiftIds", List.of(saved.getStaffShiftKey()));
     }
 
     @Transactional
@@ -248,9 +167,13 @@ public class StaffShiftService implements IStaffShiftService {
 
     @Transactional
     public void assignShiftByAdmin(Integer staffId, Integer shiftId, LocalDate date) {
-        Staff staff = staffRepository.findById(staffId)
+        assignShift(staffId, shiftId, date);
+    }
+
+    private StaffShift assignShift(Integer staffId, Integer shiftId, LocalDate date) {
+        Staff staff = staffRepository.findWithLockByStaffId(staffId)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff with ID " + staffId + " not found"));
-        Shift shift = shiftRepository.findById(shiftId)
+        Shift shift = shiftRepository.findWithLockByShiftId(shiftId)
                 .orElseThrow(() -> new ResourceNotFoundException("Shift with ID " + shiftId + " not found"));
 
         if (date.isBefore(LocalDate.now())) {
@@ -281,7 +204,7 @@ public class StaffShiftService implements IStaffShiftService {
         staffShift.setDate(date);
         staffShift.setStatus(StaffShiftStatus.ASSIGNED);
 
-        staffShiftRepository.save(staffShift);
+        return staffShiftRepository.save(staffShift);
     }
 
     private boolean overlapsOwnShifts(Staff staff, Shift shift, LocalDate date) {
