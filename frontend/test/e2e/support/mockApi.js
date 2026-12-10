@@ -44,6 +44,16 @@ export const SAMPLE_TABLES = [
   { tableId: 5, tableNumber: 5, capacity: 6, status: "AVAILABLE" },
 ];
 
+export const SAMPLE_INVENTORY = [
+  { ingredientId: 10, ingredientName: "Thịt bò", remainingQuantity: 20, unit: "kg" },
+  { ingredientId: 20, ingredientName: "Thăn bò Úc", remainingQuantity: 1, unit: "kg" },
+];
+
+export const SAMPLE_DISH_INGREDIENTS = [
+  { dishId: 1, ingredientId: 10, quantity: 1 },
+  { dishId: 3, ingredientId: 20, quantity: 5 },
+];
+
 export async function runStep(name, body) {
   return allure.step(name, body);
 }
@@ -78,6 +88,12 @@ export async function installApiMocks(page, customHandler) {
       if (bodyText.includes("validateTableNumber")) {
         return json({ data: { validateTableNumber: { isValid: true, correctTableNumber: null, error: null } } });
       }
+      if (bodyText.includes("createOrder")) {
+        return json({ data: { createOrder: "501" } });
+      }
+      if (bodyText.includes("addDishToOrderCart")) {
+        return json({ data: { addDishToOrderCart: { items: [], totalAmount: 0 } } });
+      }
       if (bodyText.includes("getDishesByCategory") || bodyText.includes("dishes")) {
         return json({ data: { dishes: SAMPLE_DISHES } });
       }
@@ -93,10 +109,33 @@ export async function installApiMocks(page, customHandler) {
       return json(SAMPLE_DISHES.find((d) => d.dishId === id) || SAMPLE_DISHES[0]);
     }
     if (path === "/api/categories" && method === "GET") return json(SAMPLE_CATEGORIES);
+    if (path === "/api/inventory/available" && method === "GET") return json(SAMPLE_INVENTORY);
+    if (path === "/api/dish_ingredients" && method === "GET") return json(SAMPLE_DISH_INGREDIENTS);
     if (path === "/api/cart" && method === "GET") return json({ items: [], totalAmount: 0 });
     if (path.startsWith("/api/cart/") && method === "GET") return json({ items: [], totalAmount: 0 });
     if (path === "/api/notifications" && method === "POST") {
       return json({ notificationId: 901, status: "SENT", message: "Notification created" }, 201);
+    }
+    if (path.startsWith("/api/payment/payment/status/") && method === "GET") {
+      const orderId = Number(path.split("/").pop()) || 501;
+      return json({
+        orderId,
+        tableId: 5,
+        orderDate: "2026-12-10T10:00:00",
+        paymentStatus: "UNPAID",
+        transactionStatus: null,
+        totalAmount: 130000,
+        items: [{ dishName: "Phở bò đặc biệt", price: 65000, quantity: 2, notes: "Ít cay" }],
+      });
+    }
+    if (path === "/api/payment/process" && method === "POST") {
+      return json({ success: true, paymentStatus: "UNPAID", transactionStatus: "PENDING" });
+    }
+    if (path === "/api/payment/confirm" && method === "POST") {
+      return json({ success: true, paymentStatus: "PAID", paymentMethod: "CASH" });
+    }
+    if (path.startsWith("/api/payment/reset/") && method === "POST") {
+      return json({ success: true });
     }
     if (path === "/api/staff/tables" && method === "GET") return json(SAMPLE_TABLES);
     if (path.startsWith("/api/orders") && method === "GET") return json([]);
