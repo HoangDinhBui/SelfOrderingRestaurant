@@ -12,12 +12,13 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
+import java.io.IOException;
 import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.HashMap;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.*;
 
 public class NotificationWebSocketHandlerTest {
@@ -68,5 +69,80 @@ public class NotificationWebSocketHandlerTest {
 
         // Disconnect
         handler.afterConnectionClosed(mockSession, org.springframework.web.socket.CloseStatus.NORMAL);
+    }
+
+    @Test
+    void staffAndAdminBroadcastsAndPingPong() throws Exception {
+        WebSocketSession staff = mock(WebSocketSession.class);
+        when(staff.getId()).thenReturn("s-1");
+        when(staff.isOpen()).thenReturn(true);
+        when(staff.getUri()).thenReturn(new URI("ws://localhost/ws?userType=STAFF&userId=10"));
+
+        WebSocketSession admin = mock(WebSocketSession.class);
+        when(admin.getId()).thenReturn("a-1");
+        when(admin.isOpen()).thenReturn(true);
+        when(admin.getUri()).thenReturn(new URI("ws://localhost/ws?userType=ADMIN&userId=1"));
+
+        WebSocketSession closedStaff = mock(WebSocketSession.class);
+        when(closedStaff.getId()).thenReturn("s-2");
+        when(closedStaff.isOpen()).thenReturn(false);
+        when(closedStaff.getUri()).thenReturn(new URI("ws://localhost/ws?userType=STAFF&userId=11"));
+
+        handler.afterConnectionEstablished(staff);
+        handler.afterConnectionEstablished(admin);
+        handler.afterConnectionEstablished(closedStaff);
+
+        when(objectMapper.writeValueAsString(any())).thenReturn("{\"ok\":true}");
+
+        NotificationResponseDTO notif = mock(NotificationResponseDTO.class);
+        when(notif.toJson()).thenReturn("{\"title\":\"Call\"}");
+
+        handler.sendNotificationToUser(10, notif);
+        handler.sendNotificationToUser(999, notif);
+        handler.sendNotificationToStaff(notif);
+        handler.sendTableTransferNotification(
+                new com.example.SelfOrderingRestaurant.Dto.Response.DinningTableResponseDTO.TableTransferNotificationDTO(1, 2));
+        handler.sendNotificationToCustomer(999, notif);
+
+        verify(staff, times(3)).sendMessage(any(TextMessage.class));
+        verify(admin, times(2)).sendMessage(any(TextMessage.class));
+        verify(closedStaff, never()).sendMessage(any());
+
+        // PING -> PONG and arbitrary text
+        handler.handleTextMessage(staff, new TextMessage("{\"type\":\"PING\"}"));
+        verify(staff).sendMessage(argThat((TextMessage m) -> "PONG".equals(m.getPayload())));
+        handler.handleTextMessage(staff, new TextMessage("hello"));
+        handler.handleTransportError(staff, new RuntimeException("drop"));
+
+        // IOException branch
+        doThrow(new IOException("write fail")).when(staff).sendMessage(any());
+        handler.sendNotificationToStaff(notif);
+        handler.sendNotificationToUser(10, notif);
+        handler.sendTableTransferNotification(
+                new com.example.SelfOrderingRestaurant.Dto.Response.DinningTableResponseDTO.TableTransferNotificationDTO(1, 2));
+
+        handler.afterConnectionClosed(staff, org.springframework.web.socket.CloseStatus.NORMAL);
+        handler.afterConnectionClosed(admin, org.springframework.web.socket.CloseStatus.NORMAL);
+        handler.afterConnectionClosed(closedStaff, org.springframework.web.socket.CloseStatus.NORMAL);
+    }
+
+    @Test
+    void invalidHandshakeQueriesCloseWithBadData() throws Exception {
+        String[] badUris = {
+                "ws://localhost/ws?userType=STAFF&userId=abc",
+                "ws://localhost/ws?userType=STAFF",
+                "ws://localhost/ws?userType=ADMIN&userId=xyz",
+                "ws://localhost/ws?userType=ADMIN",
+                "ws://localhost/ws?userType=CUSTOMER&tableNumber=abc",
+                "ws://localhost/ws?userType=CUSTOMER",
+                "ws://localhost/ws?userType=UNKNOWN",
+                "ws://localhost/ws"
+        };
+        for (String uri : badUris) {
+            WebSocketSession bad = mock(WebSocketSession.class);
+            when(bad.getUri()).thenReturn(new URI(uri));
+            handler.afterConnectionEstablished(bad);
+            verify(bad).close(org.springframework.web.socket.CloseStatus.BAD_DATA);
+        }
     }
 }

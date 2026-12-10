@@ -79,4 +79,23 @@ class JwtTokenServiceTest {
         assertFalse(JwtTokenService.isRevoked(Date.from(cut), cut));
         assertTrue(JwtTokenService.isRevoked(null, cut));
     }
+
+    @Test
+    void configuredSecretExtractsUsernameRolesAndExpiration() {
+        JwtTokenService configured = new JwtTokenService();
+        String base64Secret = java.util.Base64.getEncoder()
+                .encodeToString("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef".getBytes());
+        ReflectionTestUtils.setField(configured, "accessTokenExpiration", 3_600_000L);
+        ReflectionTestUtils.setField(configured, "refreshTokenExpiration", 604_800_000L);
+        ReflectionTestUtils.setField(configured, "secret", base64Secret);
+        configured.initSigningKey();
+
+        String access = configured.generateAccessToken(user);
+        assertEquals("staff1", configured.extractUsername(access));
+        assertFalse(configured.isTokenExpired(access));
+        assertEquals(java.util.List.of("ROLE_STAFF"), configured.extractRoles(access));
+
+        String refresh = configured.generateRefreshToken(user);
+        assertNull(configured.extractRoles(refresh));
+    }
 }
