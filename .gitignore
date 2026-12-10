@@ -40,3 +40,7 @@ venv/
 .claude/worktrees/
 .superpowers/
 frontend/coverage/
+frontend/allure-results/
+frontend/allure-report/
+frontend/playwright-report/
+frontend/test-results/
