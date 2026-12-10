@@ -39,9 +39,9 @@ export const SAMPLE_CATEGORIES = [
 ];
 
 export const SAMPLE_TABLES = [
-  { tableId: 1, tableNumber: 1, capacity: 4, status: "AVAILABLE" },
-  { tableId: 2, tableNumber: 2, capacity: 2, status: "OCCUPIED" },
-  { tableId: 5, tableNumber: 5, capacity: 6, status: "AVAILABLE" },
+  { table_id: 1, tableId: 1, tableNumber: 1, capacity: 4, status: "AVAILABLE" },
+  { table_id: 2, tableId: 2, tableNumber: 2, capacity: 2, status: "OCCUPIED" },
+  { table_id: 5, tableId: 5, tableNumber: 5, capacity: 6, status: "AVAILABLE" },
 ];
 
 export const SAMPLE_INVENTORY = [
@@ -53,6 +53,23 @@ export const SAMPLE_DISH_INGREDIENTS = [
   { dishId: 1, ingredientId: 10, quantity: 1 },
   { dishId: 3, ingredientId: 20, quantity: 5 },
 ];
+
+export async function seedAuthSession(page, role = "STAFF") {
+  const payload = Buffer.from(JSON.stringify({ userId: 10, sub: role.toLowerCase(), role })).toString("base64url");
+  const fakeJwt = `eyJhbGciOiJIUzI1NiJ9.${payload}.sig`;
+  await page.addInitScript(
+    ({ token, roleValue }) => {
+      localStorage.setItem("accessToken", token);
+      localStorage.setItem("refreshToken", "refresh-e2e");
+      localStorage.setItem("username", roleValue === "ADMIN" ? "admin" : "staff1");
+      localStorage.setItem("userType", roleValue);
+      localStorage.setItem("staffId", roleValue === "ADMIN" ? "1" : "2");
+      localStorage.setItem("fullname", roleValue === "ADMIN" ? "Quản Trị Viên" : "Nguyễn Văn An");
+      localStorage.setItem("userId", "10");
+    },
+    { token: fakeJwt, roleValue: role }
+  );
+}
 
 export async function runStep(name, body) {
   return allure.step(name, body);
@@ -90,6 +107,50 @@ export async function installApiMocks(page, customHandler) {
       }
       if (bodyText.includes("createOrder")) {
         return json({ data: { createOrder: "501" } });
+      }
+      if (bodyText.includes("GetOrders") || bodyText.includes("orders {")) {
+        return json({
+          data: {
+            orders: [
+              {
+                orderId: "501",
+                tableNumber: 5,
+                status: "PENDING",
+                paymentStatus: "UNPAID",
+                totalAmount: 130000,
+                items: [
+                  { dishId: "1", dishName: "Phở bò đặc biệt", quantity: 2, notes: "Ít cay", price: 65000, status: "PENDING" },
+                ],
+              },
+              {
+                orderId: "599",
+                tableNumber: 2,
+                status: "SCHEDULED",
+                paymentStatus: "UNPAID",
+                totalAmount: 65000,
+                items: [
+                  { dishId: "1", dishName: "Món đặt lịch hẹn", quantity: 1, notes: "", price: 65000, status: "PENDING" },
+                ],
+              },
+            ],
+          },
+        });
+      }
+      if (bodyText.includes("updateOrderItemStatus")) {
+        return json({
+          data: {
+            updateOrderItemStatus: {
+              orderId: "501",
+              tableNumber: 5,
+              status: "PROCESSING",
+              paymentStatus: "UNPAID",
+              totalAmount: 130000,
+              items: [
+                { dishId: "1", dishName: "Phở bò đặc biệt", quantity: 2, notes: "Ít cay", price: 65000, status: "PROCESSING" },
+              ],
+            },
+          },
+        });
       }
       if (bodyText.includes("addDishToOrderCart")) {
         return json({ data: { addDishToOrderCart: { items: [], totalAmount: 0 } } });
@@ -137,6 +198,69 @@ export async function installApiMocks(page, customHandler) {
     if (path.startsWith("/api/payment/reset/") && method === "POST") {
       return json({ success: true });
     }
+    if (path === "/api/reservations/tables" && method === "GET") return json(SAMPLE_TABLES);
+    if (path === "/api/reservations" && method === "POST") {
+      const payload = JSON.parse(bodyText || "{}");
+      return json({
+        orderId: 301,
+        tableNumber: payload.tableId || 5,
+        guestCount: payload.guestCount || 2,
+        reservationTime: payload.reservationTime || "2026-12-11T18:00:00",
+        contactPhone: payload.contactPhone || "0912345678",
+        status: "SCHEDULED",
+      }, 201);
+    }
+    if (path === "/api/reservations" && method === "GET") return json([]);
+    if (path === "/api/feedback" && method === "POST") return json({ feedbackId: 88 }, 201);
+    if (path === "/api/auth/login" && method === "POST") {
+      const creds = JSON.parse(bodyText || "{}");
+      const role = creds.username === "admin" ? "ADMIN" : "STAFF";
+      const jwtPayload = Buffer.from(JSON.stringify({ userId: 10, sub: creds.username || "staff1" })).toString("base64url");
+      return json({
+        accessToken: `eyJhbGciOiJIUzI1NiJ9.${jwtPayload}.sig`,
+        refreshToken: "refresh-e2e",
+        username: creds.username || "staff1",
+        userType: role,
+        staffId: role === "ADMIN" ? 1 : 2,
+        fullname: role === "ADMIN" ? "Quản Trị Viên" : "Nguyễn Văn An",
+      });
+    }
+    if (path === "/api/attendance/today" && method === "GET") return json({ status: "NONE" });
+    if (path === "/api/attendance/manual" && method === "POST") {
+      return json({ status: "PENDING_MANUAL", message: "Đã ghi nhận chấm công thủ công" });
+    }
+    if (path === "/api/notifications/shift/current" && method === "GET") {
+      return json([
+        {
+          notificationId: 701,
+          tableNumber: 5,
+          type: "CALL_STAFF",
+          content: "Khách bàn 5 yêu cầu hỗ trợ",
+          isRead: false,
+          createAt: new Date().toISOString(),
+        },
+      ]);
+    }
+    if (path.startsWith("/api/notifications/table/") && method === "GET") return json([]);
+    if (path.match(/^\/api\/notifications\/\d+\/read$/) && method === "PUT") {
+      return json({ success: true });
+    }
+    if (path.startsWith("/api/staff/by-username/") && method === "GET") {
+      return json({
+        staff_id: 2,
+        fullname: "Nguyễn Văn An",
+        hireDate: "2024-02-01",
+        workShift: "Full-time",
+        position: "Service staff",
+        phone: "0901234567",
+        email: "an@bonappetit.vn",
+        salary: 7500000,
+      });
+    }
+    if (path === "/api/staff/shifts/available" && method === "GET") {
+      return json([{ shiftId: 1, name: "Ca sáng", startTime: "07:00:00", endTime: "14:00:00" }]);
+    }
+    if (path === "/api/staff/shifts/my-schedule" && method === "GET") return json({});
     if (path === "/api/staff/tables" && method === "GET") return json(SAMPLE_TABLES);
     if (path.startsWith("/api/orders") && method === "GET") return json([]);
 
