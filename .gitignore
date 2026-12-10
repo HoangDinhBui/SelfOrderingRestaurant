@@ -39,3 +39,4 @@ venv/
 ### Local worktrees & agent scratch ###
 .claude/worktrees/
 .superpowers/
+frontend/coverage/
