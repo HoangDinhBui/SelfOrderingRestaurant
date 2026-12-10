@@ -262,6 +262,41 @@ export async function installApiMocks(page, customHandler) {
     }
     if (path === "/api/staff/shifts/my-schedule" && method === "GET") return json({});
     if (path === "/api/staff/tables" && method === "GET") return json(SAMPLE_TABLES);
+    if (path === "/api/admin/tables" && method === "GET") return json(SAMPLE_TABLES);
+    if (path === "/api/admin/inventory" && method === "GET") {
+      return json([{ id: 1, ingredientId: 10, ingredientName: "Thịt bò", supplierName: "Thực phẩm Việt", remainingQuantity: 20, unit: "kg", minQuantity: 5, lastUpdated: "2026-12-10T09:00:00" }]);
+    }
+    if (path === "/api/admin/suppliers" && method === "GET") {
+      return json([{ supplierId: 1, name: "Thực phẩm Việt", phone: "0909111222" }]);
+    }
+    if (path === "/api/admin/ingredient" && method === "GET") {
+      return json([{ ingredientId: 10, name: "Thịt bò", unit: "kg" }]);
+    }
+    if (path === "/api/admin/shifts" && method === "GET") {
+      return json([{ shiftId: 1, name: "Ca sáng", startTime: "07:00:00", endTime: "14:00:00" }]);
+    }
+    if (path === "/api/admin/staff" && method === "GET") {
+      return json([{ staffId: 2, fullname: "Nguyễn Văn An", position: "Service staff", workShift: "Full-time", salary: 7500000 }]);
+    }
+    if (path === "/api/admin/staff/sorted-by-salary" && method === "GET") {
+      return json([{ staffId: 2, fullname: "Nguyễn Văn An", salary: 7500000, totalHours: 160 }]);
+    }
+    if (path === "/api/admin/staff-shifts" && method === "GET") return json([]);
+    if (path === "/api/admin/revenue/daily" && method === "GET") {
+      return json([{ revenueId: 1, date: "2026-12-10", totalRevenue: 1500000 }]);
+    }
+    if (path === "/api/admin/revenue/monthly" && method === "GET") {
+      return json({ dailyRevenues: [{ revenueId: 1, date: "2026-12-10", totalRevenue: 1500000 }] });
+    }
+    if (path === "/api/admin/revenue/yearly" && method === "GET") {
+      return json({ monthlyRevenues: { Th12: 1500000 } });
+    }
+    if (path === "/api/admin/users" && method === "GET") {
+      return json([{ userId: 1, username: "admin", email: "admin@bonappetit.vn", userType: "ADMIN", status: "ACTIVE" }]);
+    }
+    if (path === "/api/feedback" && method === "GET") {
+      return json([{ feedbackId: 1, customerName: "Trần Minh", rating: 5, comment: "Ngon", isRead: false, createdAt: "2026-12-10T10:00:00" }]);
+    }
     if (path.startsWith("/api/orders") && method === "GET") return json([]);
 
     return json({ message: "Mocked response", path, method });
