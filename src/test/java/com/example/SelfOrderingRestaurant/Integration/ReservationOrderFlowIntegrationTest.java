@@ -1,4 +1,4 @@
-package com.example.SelfOrderingRestaurant;
+package com.example.SelfOrderingRestaurant.Integration;
 
 import com.example.SelfOrderingRestaurant.Dto.Request.OrderRequestDTO.OrderItemDTO;
 import com.example.SelfOrderingRestaurant.Dto.Request.OrderRequestDTO.OrderRequestDTO;

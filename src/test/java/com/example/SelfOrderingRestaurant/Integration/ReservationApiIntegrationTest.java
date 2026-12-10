@@ -1,4 +1,4 @@
-package com.example.SelfOrderingRestaurant;
+package com.example.SelfOrderingRestaurant.Integration;
 
 import com.example.SelfOrderingRestaurant.Entity.Customer;
 import com.example.SelfOrderingRestaurant.Entity.DinningTable;

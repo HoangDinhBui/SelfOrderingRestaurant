@@ -1,4 +1,4 @@
-package com.example.SelfOrderingRestaurant;
+package com.example.SelfOrderingRestaurant.Integration;
 
 import com.example.SelfOrderingRestaurant.Controller.PaymentController;
 import com.example.SelfOrderingRestaurant.Entity.*;

@@ -1,4 +1,4 @@
-package com.example.SelfOrderingRestaurant;
+package com.example.SelfOrderingRestaurant.Integration;
 
 import com.example.SelfOrderingRestaurant.Dto.Request.ShiftRequestDTO.ShiftRegistrationDTO;
 import com.example.SelfOrderingRestaurant.Dto.Response.ShiftResponseDTO.StaffShiftAssignmentDTO;

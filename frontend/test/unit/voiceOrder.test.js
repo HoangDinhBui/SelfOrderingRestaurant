@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyVoiceCommand, parseVietnameseNumber, parseVoiceCommand, parseVoiceOrder } from "./voiceOrder";
+import { applyVoiceCommand, parseVietnameseNumber, parseVoiceCommand, parseVoiceOrder } from "../../src/utils/voiceOrder";
 
 const MENU = [
   { dishId: 1, name: "Phở bò" },

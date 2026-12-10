@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasSufficientIngredients } from "./inventory";
+import { hasSufficientIngredients } from "../../src/utils/inventory";
 
 const inventory = [
   { ingredientId: 1, remainingQuantity: 50 },
