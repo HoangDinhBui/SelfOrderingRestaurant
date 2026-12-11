@@ -189,6 +189,15 @@ export async function installApiMocks(page, customHandler) {
         items: [{ dishName: "Phở bò đặc biệt", price: 65000, quantity: 2, notes: "Ít cay" }],
       });
     }
+    if (path === "/api/payment/vnpay" && method === "POST") {
+      const origin = url.searchParams.get("origin") || "http://127.0.0.1:4173";
+      return json({
+        paymentUrl: `${origin}/payment_cus?orderId=501&vnp_ResponseCode=00&vnp_TransactionStatus=00&vnp_TxnRef=TXN501`,
+      });
+    }
+    if (path === "/api/payment/vnpay_payment" && method === "GET") {
+      return json({ transactionStatus: "SUCCESS", responseCode: "00", message: "Thanh toán VNPay thành công" });
+    }
     if (path === "/api/payment/process" && method === "POST") {
       return json({ success: true, paymentStatus: "UNPAID", transactionStatus: "PENDING" });
     }
@@ -214,18 +223,21 @@ export async function installApiMocks(page, customHandler) {
     if (path === "/api/feedback" && method === "POST") return json({ feedbackId: 88 }, 201);
     if (path === "/api/auth/login" && method === "POST") {
       const creds = JSON.parse(bodyText || "{}");
-      const role = creds.username === "admin" ? "ADMIN" : "STAFF";
-      const jwtPayload = Buffer.from(JSON.stringify({ userId: 10, sub: creds.username || "staff1" })).toString("base64url");
+      const loginName = creds.login || creds.username || "staff1";
+      const role = loginName === "admin" ? "ADMIN" : "STAFF";
+      const jwtPayload = Buffer.from(JSON.stringify({ userId: 10, sub: loginName })).toString("base64url");
       return json({
         accessToken: `eyJhbGciOiJIUzI1NiJ9.${jwtPayload}.sig`,
         refreshToken: "refresh-e2e",
-        username: creds.username || "staff1",
+        username: loginName,
         userType: role,
         staffId: role === "ADMIN" ? 1 : 2,
         fullname: role === "ADMIN" ? "Quản Trị Viên" : "Nguyễn Văn An",
       });
     }
     if (path === "/api/attendance/today" && method === "GET") return json({ status: "NONE" });
+    if (path === "/api/attendance/pending" && method === "GET") return json([]);
+    if (path === "/api/salary/monthly" && method === "GET") return json([]);
     if (path === "/api/attendance/manual" && method === "POST") {
       return json({ status: "PENDING_MANUAL", message: "Đã ghi nhận chấm công thủ công" });
     }
@@ -276,12 +288,25 @@ export async function installApiMocks(page, customHandler) {
       return json([{ shiftId: 1, name: "Ca sáng", startTime: "07:00:00", endTime: "14:00:00" }]);
     }
     if (path === "/api/admin/staff" && method === "GET") {
-      return json([{ staffId: 2, fullname: "Nguyễn Văn An", position: "Service staff", workShift: "Full-time", salary: 7500000 }]);
+      return json([{ staff_id: 2, staffId: 2, fullname: "Nguyễn Văn An", position: "Service staff", workShift: "Full-time", salary: 7500000, status: "ACTIVE" }]);
     }
     if (path === "/api/admin/staff/sorted-by-salary" && method === "GET") {
-      return json([{ staffId: 2, fullname: "Nguyễn Văn An", salary: 7500000, totalHours: 160 }]);
+      return json([{ staff_id: 2, staffId: 2, fullname: "Nguyễn Văn An", salary: 7500000, totalHours: 160 }]);
     }
     if (path === "/api/admin/staff-shifts" && method === "GET") return json([]);
+    if (path === "/api/admin/staff-shifts/assign" && method === "POST") return json({ success: true });
+    if (path === "/api/admin/users" && method === "POST") {
+      const body = JSON.parse(bodyText || "{}");
+      return json({ userId: 2, username: body.username || "staff2", role: body.role || "STAFF", userStatus: "ACTIVE" }, 201);
+    }
+    if (path === "/api/admin/inventory" && method === "POST") {
+      return json({ id: 2, ingredientId: 10, ingredientName: "Thịt bò", remainingQuantity: 25.5, unit: "kg" }, 201);
+    }
+    if (path === "/api/admin/dishes" && method === "POST") {
+      return json({ dishId: 4, name: "Bún bò Huế", price: 70000, categoryId: 1 }, 201);
+    }
+    if (path === "/api/qr/upload" && method === "POST") return json({ success: true, message: "Saved QR" });
+    if (path.match(/^\/api\/feedback\/\d+\/mark-as-read$/) && method === "PUT") return json({ success: true });
     if (path === "/api/admin/revenue/daily" && method === "GET") {
       return json([{ revenueId: 1, date: "2026-12-10", totalRevenue: 1500000 }]);
     }
@@ -295,7 +320,7 @@ export async function installApiMocks(page, customHandler) {
       return json([{ userId: 1, username: "admin", email: "admin@bonappetit.vn", userType: "ADMIN", status: "ACTIVE" }]);
     }
     if (path === "/api/feedback" && method === "GET") {
-      return json([{ feedbackId: 1, customerName: "Trần Minh", rating: 5, comment: "Ngon", isRead: false, createdAt: "2026-12-10T10:00:00" }]);
+      return json([{ id: 1, feedbackId: 1, customerName: "Trần Minh", rating: 5, comment: "Ngon", date: "10/12/2026", time: "10:00", checked: false, isRead: false, createdAt: "2026-12-10T10:00:00" }]);
     }
     if (path.startsWith("/api/orders") && method === "GET") return json([]);
 

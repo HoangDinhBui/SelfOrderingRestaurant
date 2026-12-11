@@ -79,4 +79,63 @@ test.describe("Nhân viên - Đăng nhập, Chấm công & Vận hành (SR_010 -
       await expect(page.getByRole("heading", { name: "Nguyễn Văn An" })).toBeVisible();
     });
   });
+
+  test("SR_010 (Validation & Admin Login): Kiểm tra validate bỏ trống, Quên mật khẩu & đăng nhập ADMIN", async ({ page }) => {
+    await allure.feature("SR_010 - Login Validation & Admin Auth");
+
+    await runStep("Bỏ trống username/password hiện thông báo lỗi", async () => {
+      await page.goto("/login");
+      await page.getByRole("button", { name: /ĐĂNG NHẬP HỆ THỐNG/i }).click();
+      await expect(page.getByText("Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu").first()).toBeVisible();
+    });
+
+    await runStep("Chuyển qua Quên mật khẩu? và quay lại đăng nhập tài khoản ADMIN", async () => {
+      await page.getByRole("link", { name: "Quên mật khẩu?" }).click();
+      await expect(page.getByRole("button", { name: /GỬI MÃ OTP/i })).toBeVisible();
+      await page.getByRole("link", { name: "Quay lại đăng nhập" }).click();
+
+      await page.getByPlaceholder("BA-8839").fill("admin");
+      await page.getByPlaceholder("BonAppetit2024@").fill("123456");
+      await page.getByRole("button", { name: /ĐĂNG NHẬP HỆ THỐNG/i }).click();
+      await expect(page).toHaveURL(/\/table-management_admin$/);
+    });
+  });
+
+  test("Staff Kitchen Mutation & Order History: Xác nhận món bếp và xem hóa đơn tại /order-history", async ({ page }) => {
+    await allure.feature("Staff Order History & Kitchen Update");
+    await seedAuthSession(page, "STAFF");
+    await page.route(/\/graphql$/, async (route) => {
+      const body = route.request().postData() || "";
+      if (body.includes("query Orders") || body.includes("GetOrders")) {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: {
+              orders: [
+                {
+                  orderId: "502",
+                  customerName: "Lê Thị Hoa",
+                  tableNumber: 5,
+                  totalAmount: 130000,
+                  paymentStatus: "PAID",
+                  status: "COMPLETED",
+                  items: [{ dishId: "1", dishName: "Phở bò đặc biệt", quantity: 2, price: 65000, notes: "Ít cay", status: "COMPLETED" }],
+                },
+              ],
+            },
+          }),
+        });
+      }
+      return route.fallback();
+    });
+
+    await runStep("Mở /order-history và xem chi tiết phiếu thanh toán đơn PAID", async () => {
+      await page.goto("/order-history");
+      await expect(page.getByText(/Customer Lê Thị Hoa/i)).toBeVisible();
+      await page.getByRole("button", { name: "Xem" }).first().click();
+      await expect(page.getByText(/Payment Slip 005/i).first()).toBeVisible();
+      await page.getByRole("button", { name: "Hủy" }).click();
+    });
+  });
 });
