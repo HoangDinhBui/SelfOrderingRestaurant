@@ -1,0 +1,551 @@
+{
+  "info": {
+    "_postman_id": "b1f6a890-4c72-4a91-9e3c-8f1d45670001",
+    "name": "SelfOrderingRestaurant - Complete API Test Suite",
+    "description": "Bộ sưu tập Postman kiểm thử toàn bộ API REST & GraphQL của hệ thống SelfOrderingRestaurant (Khớp với báo cáo 04_TestCase_API.xlsx). Hỗ trợ Collection Runner với pre-request / test assertions tự động lưu JWT token, orderId và reservationId.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "accessToken", "value": "" },
+    { "key": "refreshToken", "value": "" },
+    { "key": "tableId", "value": "1" },
+    { "key": "dishId", "value": "1" },
+    { "key": "orderId", "value": "1" },
+    { "key": "reservationId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "01. Auth & Account (API001)",
+      "item": [
+        {
+          "name": "POST Login (Admin/Staff/Customer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const json = pm.response.json();",
+                  "pm.test('Response contains accessToken', function () { pm.expect(json.accessToken).to.be.a('string').and.not.empty; });",
+                  "if (json.accessToken) { pm.environment.set('accessToken', json.accessToken); }",
+                  "if (json.refreshToken) { pm.environment.set('refreshToken', json.refreshToken); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "POST Login Invalid Password (401/400 Negative)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Rejects wrong password (400 or 401)', function () { pm.expect([400, 401]).to.include(pm.response.code); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"{{adminUsername}}\",\n  \"password\": \"WrongPass!999\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "auth", "login"] }
+          }
+        },
+        {
+          "name": "POST Refresh Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/refresh-token", "host": ["{{baseUrl}}"], "path": ["api", "auth", "refresh-token"] }
+          }
+        },
+        {
+          "name": "POST Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{staffUsername}}\",\n  \"email\": \"staff@restaurant.local\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/auth/forgot-password", "host": ["{{baseUrl}}"], "path": ["api", "auth", "forgot-password"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Public Menu & Categories (API002)",
+      "item": [
+        {
+          "name": "GET All Dishes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Returns array of dishes', function () { pm.expect(body).to.be.an('array'); });",
+                  "if (Array.isArray(body) && body.length > 0 && body[0].dishId) { pm.environment.set('dishId', body[0].dishId); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/dishes", "host": ["{{baseUrl}}"], "path": ["api", "dishes"] }
+          }
+        },
+        {
+          "name": "GET Dish Detail by ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/dishes/{{dishId}}", "host": ["{{baseUrl}}"], "path": ["api", "dishes", "{{dishId}}"] }
+          }
+        },
+        {
+          "name": "GET All Categories",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Returns array of categories', function () { pm.expect(pm.response.json()).to.be.an('array'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/categories", "host": ["{{baseUrl}}"], "path": ["api", "categories"] }
+          }
+        },
+        {
+          "name": "GET Available Inventory",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/inventory/available", "host": ["{{baseUrl}}"], "path": ["api", "inventory", "available"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Reservations (API003)",
+      "item": [
+        {
+          "name": "GET Public Tables for Reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const tables = pm.response.json();",
+                  "pm.test('Returns table list', function () { pm.expect(tables).to.be.an('array'); });",
+                  "if (Array.isArray(tables) && tables.length > 0 && tables[0].tableNumber) { pm.environment.set('tableId', tables[0].tableNumber); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/reservations/tables", "host": ["{{baseUrl}}"], "path": ["api", "reservations", "tables"] }
+          }
+        },
+        {
+          "name": "POST Create Customer Reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const res = pm.response.json();",
+                  "if (res.orderId) { pm.environment.set('reservationId', res.orderId); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Nguyen Van A\",\n  \"contactPhone\": \"0912345678\",\n  \"guestCount\": 4,\n  \"tableId\": {{tableId}},\n  \"reservationTime\": \"{{futureReservationTime}}\",\n  \"notes\": \"Ban gan cua so\",\n  \"items\": [\n    { \"dishId\": {{dishId}}, \"quantity\": 2, \"notes\": \"It cay\" }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/reservations", "host": ["{{baseUrl}}"], "path": ["api", "reservations"] }
+          }
+        },
+        {
+          "name": "GET List Reservations (Staff/Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/reservations", "host": ["{{baseUrl}}"], "path": ["api", "reservations"] }
+          }
+        },
+        {
+          "name": "PUT Confirm Reservation",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/reservations/{{reservationId}}/confirm", "host": ["{{baseUrl}}"], "path": ["api", "reservations", "{{reservationId}}", "confirm"] }
+          }
+        },
+        {
+          "name": "PUT Check-in Reservation",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/reservations/{{reservationId}}/check-in", "host": ["{{baseUrl}}"], "path": ["api", "reservations", "{{reservationId}}", "check-in"] }
+          }
+        },
+        {
+          "name": "PUT Cancel Reservation",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/reservations/{{reservationId}}/cancel", "host": ["{{baseUrl}}"], "path": ["api", "reservations", "{{reservationId}}", "cancel"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04. Orders - REST & GraphQL (API004 & API005)",
+      "item": [
+        {
+          "name": "POST GraphQL createOrder",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('GraphQL returned createOrder id', function () { pm.expect(body.data && body.data.createOrder).to.be.a('number'); });",
+                  "if (body.data && body.data.createOrder) { pm.environment.set('orderId', body.data.createOrder); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"mutation ($input: OrderInput!) { createOrder(input: $input) }\",\n  \"variables\": {\n    \"input\": {\n      \"customerName\": \"Khach Ban {{tableId}}\",\n      \"tableId\": {{tableId}},\n      \"notes\": \"Postman E2E Order\",\n      \"items\": [\n        { \"dishId\": {{dishId}}, \"quantity\": 2, \"notes\": \"Khong hanh\" }\n      ]\n    }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+          }
+        },
+        {
+          "name": "POST GraphQL order(orderId)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });",
+                  "pm.test('Order object present', function () { pm.expect(pm.response.json().data.order).to.be.an('object'); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"query ($orderId: ID!) { order(orderId: $orderId) { orderId tableNumber totalAmount status paymentStatus items { dishName quantity price status notes } } }\",\n  \"variables\": { \"orderId\": \"{{orderId}}\" }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+          }
+        },
+        {
+          "name": "POST GraphQL orders (Staff/Admin Only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"query { orders { orderId tableNumber status paymentStatus totalAmount } }\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+          }
+        },
+        {
+          "name": "POST GraphQL updateOrderStatus (Staff/Admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"query\": \"mutation ($orderId: ID!, $input: UpdateOrderStatusInput!) { updateOrderStatus(orderId: $orderId, input: $input) }\",\n  \"variables\": {\n    \"orderId\": \"{{orderId}}\",\n    \"input\": { \"status\": \"PROCESSING\" }\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/graphql", "host": ["{{baseUrl}}"], "path": ["graphql"] }
+          }
+        },
+        {
+          "name": "POST REST Create Order (/api/orders)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"customerName\": \"Walk-in Guest\",\n  \"tableId\": {{tableId}},\n  \"notes\": \"REST Order\",\n  \"items\": [\n    { \"dishId\": {{dishId}}, \"quantity\": 1, \"notes\": \"\" }\n  ]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05. Payment & VNPay (API006)",
+      "item": [
+        {
+          "name": "POST Process Cash Payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": {{orderId}},\n  \"paymentMethod\": \"CASH\",\n  \"amount\": 100000,\n  \"confirmPayment\": true,\n  \"pointsToUse\": 0\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/payment/process", "host": ["{{baseUrl}}"], "path": ["api", "payment", "process"] }
+          }
+        },
+        {
+          "name": "POST Create VNPay URL",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": {{orderId}},\n  \"total\": 120000,\n  \"orderInfo\": \"Payment for Order: {{orderId}}\",\n  \"returnUrl\": \"http://localhost:5173/payment-callback\",\n  \"pointsToUse\": 0\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/payment/vnpay", "host": ["{{baseUrl}}"], "path": ["api", "payment", "vnpay"] }
+          }
+        },
+        {
+          "name": "GET Payment Status by Order ID",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/api/payment/payment/status/{{orderId}}", "host": ["{{baseUrl}}"], "path": ["api", "payment", "payment", "status", "{{orderId}}"] }
+          }
+        },
+        {
+          "name": "POST Reset Payment (Admin/Staff)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/payment/reset/{{orderId}}", "host": ["{{baseUrl}}"], "path": ["api", "payment", "reset", "{{orderId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "06. Feedback & Notifications (API007 & API008)",
+      "item": [
+        {
+          "name": "POST Submit Customer Feedback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 201 Created', function () { pm.response.to.have.status(201); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": {{orderId}},\n  \"rating\": 5,\n  \"feedback\": \"Mon an nong hoi, phuc vu nhanh\",\n  \"selectedTags\": [\"Món ăn ngon\", \"Phục vụ tận tình\"]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/feedback", "host": ["{{baseUrl}}"], "path": ["api", "feedback"] }
+          }
+        },
+        {
+          "name": "GET All Feedbacks (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/feedback?filterRating=All&filterDate=All", "host": ["{{baseUrl}}"], "path": ["api", "feedback"], "query": [{ "key": "filterRating", "value": "All" }, { "key": "filterDate", "value": "All" }] }
+          }
+        },
+        {
+          "name": "POST Create Notification (Call Staff)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tableNumber\": {{tableId}},\n  \"orderId\": {{orderId}},\n  \"type\": \"CALL_STAFF\",\n  \"additionalMessage\": \"Khach can them chen dua\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/notifications", "host": ["{{baseUrl}}"], "path": ["api", "notifications"] }
+          }
+        },
+        {
+          "name": "GET Current Shift Notifications (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/notifications/shift/current", "host": ["{{baseUrl}}"], "path": ["api", "notifications", "shift", "current"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07. Staff Attendance & Tables (API009)",
+      "item": [
+        {
+          "name": "GET Staff Tables Status",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/staff/tables", "host": ["{{baseUrl}}"], "path": ["api", "staff", "tables"] }
+          }
+        },
+        {
+          "name": "GET Attendance Today (Staff)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/attendance/today", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "today"] }
+          }
+        },
+        {
+          "name": "POST Manual Attendance Request (Staff)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"CHECK_IN\",\n  \"reason\": \"Camera khu vuc quay bi nguoc sang\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/attendance/manual", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "manual"] }
+          }
+        },
+        {
+          "name": "GET Pending Attendances (Admin)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/attendance/pending", "host": ["{{baseUrl}}"], "path": ["api", "attendance", "pending"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "08. Admin Revenue, Staff & Receipts (API010 & API011)",
+      "item": [
+        {
+          "name": "GET Admin Revenue Summary",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/admin/revenue", "host": ["{{baseUrl}}"], "path": ["api", "admin", "revenue"] }
+          }
+        },
+        {
+          "name": "GET Admin Staff List",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/admin/staff", "host": ["{{baseUrl}}"], "path": ["api", "admin", "staff"] }
+          }
+        },
+        {
+          "name": "GET Generate PDF Receipt by Order",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/receipts/generate/{{orderId}}", "host": ["{{baseUrl}}"], "path": ["api", "receipts", "generate", "{{orderId}}"] }
+          }
+        },
+        {
+          "name": "GET Generate Table Receipt (Known BUG-004: 501)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Known BUG-004 currently returns 501 Not Implemented', function () { pm.response.to.have.status(501); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+            "url": { "raw": "{{baseUrl}}/api/receipts/generate/table/{{tableId}}", "host": ["{{baseUrl}}"], "path": ["api", "receipts", "generate", "table", "{{tableId}}"] }
+          }
+        }
+      ]
+    }
+  ]
+}
