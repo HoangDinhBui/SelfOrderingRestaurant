@@ -56,4 +56,21 @@ test.describe("Khách hàng - Đặt bàn trước & Đánh giá dịch vụ (SR
       await expect(page.getByRole("heading", { name: "Chân thành cảm ơn quý khách!" })).toBeVisible();
     });
   });
+
+  test("SR_008 (Negative): Validate thiếu tên khách & số điện thoại không hợp lệ khi đặt bàn", async ({ page }) => {
+    await allure.feature("SR_008 - Reservation Validation");
+
+    await runStep("Gửi form trống báo thiếu tên khách", async () => {
+      await page.goto("/reservation");
+      await page.getByRole("button", { name: "Xác nhận đặt bàn" }).click();
+      await expect(page.getByText("Vui lòng nhập tên khách.")).toBeVisible();
+    });
+
+    await runStep("Nhập tên nhưng SĐT ngắn báo lỗi số điện thoại hợp lệ", async () => {
+      await page.getByPlaceholder("Nhập tên khách").fill("Trần Minh");
+      await page.getByPlaceholder("09xx xxx xxx").fill("0912");
+      await page.getByRole("button", { name: "Xác nhận đặt bàn" }).click();
+      await expect(page.getByText("Vui lòng nhập số điện thoại hợp lệ.")).toBeVisible();
+    });
+  });
 });
