@@ -181,4 +181,76 @@ test.describe("Quản trị mở rộng - Bao phủ 100% route & thao tác CRUD 
       await page.getByRole("button", { name: "Tạo và Lưu Mã QR" }).click();
     });
   });
+
+  test("Admin ManualOrderModal: Đặt món thủ công tại quầy và gửi đơn xuống bếp (/api/orders)", async ({ page }) => {
+    await allure.feature("SR_016 - ManualOrderModal");
+    let orderPayload = null;
+    await page.route(/\/api\/orders$/, async (route) => {
+      if (route.request().method() === "POST") {
+        orderPayload = route.request().postDataJSON();
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(601) });
+      }
+      return route.fallback();
+    });
+
+    await runStep("Mở modal Đặt món thủ công trên /table-management_admin, chọn món và bàn", async () => {
+      await page.goto("/table-management_admin");
+      await page.getByRole("button", { name: /Đặt món thủ công/i }).click();
+      await expect(page.getByRole("heading", { name: "Đặt món thủ công" })).toBeVisible();
+
+      const modal = page.locator("div.fixed").filter({ hasText: "Đặt món thủ công" });
+      await modal.getByRole("button", { name: "+ Thêm" }).first().click();
+      await modal.locator("select").selectOption("1");
+      await modal.getByPlaceholder("Ví dụ: ít cay, nấu mềm cho người lớn tuổi...").fill("Ít hành");
+      await modal.getByRole("button", { name: "Đặt món & gửi bếp" }).click();
+
+      await expect(page.getByText(/Đã tạo đơn #601 cho bàn 1/)).toBeVisible();
+      expect(orderPayload?.tableId).toBe(1);
+      expect(orderPayload?.items?.[0]?.quantity).toBe(1);
+    });
+  });
+
+  test("Admin ReservationManager: Mở modal Quản lý lịch hẹn và duyệt Chấp nhận lịch SCHEDULED", async ({ page }) => {
+    await allure.feature("SR_016 - ReservationManager Approval");
+    let confirmed = false;
+    await page.route(/\/api\/reservations(\?.*)?$/, async (route) => {
+      if (route.request().method() === "GET") {
+        const list = confirmed
+          ? []
+          : [
+              {
+                orderId: 305,
+                customerName: "Phạm Minh Tuấn",
+                contactPhone: "0912345678",
+                tableNumber: 5,
+                guestCount: 4,
+                reservationTime: "2026-12-12T18:30:00",
+                status: "SCHEDULED",
+                items: [],
+              },
+            ];
+        return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(list) });
+      }
+      return route.fallback();
+    });
+    await page.route(/\/api\/reservations\/305\/confirm$/, async (route) => {
+      confirmed = true;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ orderId: 305, status: "CONFIRMED", tableNumber: 5 }),
+      });
+    });
+
+    await runStep("Mở modal Lịch hẹn từ sơ đồ bàn Admin và bấm Chấp nhận lịch hẹn #305", async () => {
+      await page.goto("/table-management_admin");
+      await page.getByRole("button", { name: /Lịch hẹn/i }).click();
+      await expect(page.getByRole("heading", { name: "Quản lý lịch hẹn" })).toBeVisible();
+      await expect(page.getByText("Phạm Minh Tuấn")).toBeVisible();
+
+      await page.getByRole("button", { name: "Chấp nhận" }).click();
+      await expect(page.getByText(/Đã xác nhận lịch hẹn #305/)).toBeVisible();
+      expect(confirmed).toBe(true);
+    });
+  });
 });
