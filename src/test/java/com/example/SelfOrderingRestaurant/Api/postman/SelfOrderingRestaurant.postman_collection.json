@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b1f6a890-4c72-4a91-9e3c-8f1d45670001",
     "name": "SelfOrderingRestaurant - Complete API Test Suite (100% Endpoints)",
-    "description": "Bộ sưu tập Postman đầy đủ 100% toàn bộ 20 REST Controllers + 14 GraphQL Query/Mutation của hệ thống SelfOrderingRestaurant (cổng mặc định http://localhost:8081). Mỗi request đều có sẵn payload chuẩn DTO và test script pm.test(...).",
+    "description": "Bộ sưu tập Postman đầy đủ 19 REST Controllers nghiệp vụ (không dùng Captive WiFi check) + 14 GraphQL Query/Mutation của hệ thống SelfOrderingRestaurant (cổng mặc định http://localhost:8081). Mỗi request đều có sẵn payload chuẩn DTO và test script pm.test(...).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -93,7 +93,7 @@
   ],
   "item": [
     {
-      "name": "01. Auth & Captive Portal (12 requests)",
+      "name": "01. Auth (10 requests)",
       "item": [
         {
           "name": "POST Login (Admin/Staff -> save JWT)",
@@ -481,70 +481,6 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
-            }
-          }
-        },
-        {
-          "name": "GET Captive Portal Check IP",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/captive/check-ip",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "captive",
-                "check-ip"
-              ]
-            }
-          }
-        },
-        {
-          "name": "POST Captive Portal Connect Table",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test('Status is 200 OK', function () { pm.response.to.have.status(200); });"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/captive/connect?tableNumber={{tableId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "captive",
-                "connect"
-              ],
-              "query": [
-                {
-                  "key": "tableNumber",
-                  "value": "{{tableId}}"
-                }
-              ]
             }
           }
         }
