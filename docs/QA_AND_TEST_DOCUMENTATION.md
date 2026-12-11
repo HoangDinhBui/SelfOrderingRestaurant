@@ -45,7 +45,9 @@ src/test/
     │   ├── GlobalExceptionHandlerUnitTest.java
     │   ├── SecurityUnitTest.java
     │   └── NotificationWebSocketHandlerTest.java
-    ├── Integration/                                  # Integration Test (@SpringBootTest + H2 + @Transactional)
+    ├── Integration/                                  # Integration Test (@SpringBootTest + H2 + @Transactional, 9 files / 50 tests)
+    │   ├── AttendanceApprovalIntegrationTest.java
+    │   ├── AuthJwtFlowIntegrationTest.java
     │   ├── CustomerPointsAndHistoryIntegrationTest.java
     │   ├── OrderCancelIntegrationTest.java
     │   ├── PaymentConfirmIntegrationTest.java
@@ -97,22 +99,24 @@ frontend/
     │   ├── inventory.test.js
     │   ├── reservation.test.js
     │   └── voiceOrder.test.js
-    ├── services/                                     # Unit Test tầng gọi API/Service FE
+    ├── services/                                     # Unit Test tầng gọi API/Service FE (9/9 files = 100%)
+    │   ├── api.test.js
     │   ├── attendanceAPI.test.js
     │   ├── authService.test.js
     │   ├── customerOrder.test.js
     │   ├── notificationService.test.js
     │   ├── paymentAPI.test.js
     │   ├── paymentService.test.js
+    │   ├── paymentStatusPoller.test.js
     │   └── reservationAPI.test.js
-    └── e2e/                                          # Automation UI / E2E Test (Playwright + Allure, 28 kịch bản)
+    └── e2e/                                          # Automation UI / E2E Test (Playwright + Allure, 30 kịch bản)
         ├── support/mockApi.js                        # Giả lập REST/GraphQL/WebSocket giúp E2E chạy độc lập Backend
-        ├── customer-entry.spec.js                    # 3 tests (SR_001, SR_002)
+        ├── customer-entry.spec.js                    # 4 tests (SR_001, SR_002)
         ├── customer-order-payment.spec.js            # 6 tests (SR_003 - SR_007 + Cart Edge + VNPay)
         ├── customer-reservation-evaluate.spec.js     # 3 tests (SR_008 + Negative + SR_009)
-        ├── staff-auth-operations.spec.js             # 5 tests (SR_010 - SR_015 + Admin Login + OrderHistory)
+        ├── staff-auth-operations.spec.js             # 4 tests (SR_010 - SR_015 + Admin Login + OrderHistory)
         ├── admin-operations.spec.js                  # 3 tests (SR_016 - SR_020 + RBAC Guard)
-        └── admin-extended-operations.spec.js         # 8 tests (lọc bàn, modal CRUD, StaffMgmt, Kitchen, Evaluate, Profile, QR)
+        └── admin-extended-operations.spec.js         # 10 tests (lọc bàn, CRUD modal, StaffMgmt, Kitchen, Evaluate, Profile, QR, ManualOrderModal, ReservationManager)
 ```
 
 ---
@@ -123,11 +127,12 @@ frontend/
 
 | Tầng kiểm thử | Lệnh chạy thực tế | Kết quả đã xác minh | Ghi chú |
 | :--- | :--- | :--- | :--- |
-| **Backend (Unit + Integration + API + Concurrency)** | `mvn clean test` (JDK 21) | **222/222 PASS** (`0 Failures, 0 Errors, 0 Skipped`) | Phân tích 134 classes |
-| **Độ phủ JaCoCo Backend** | `target/site/jacoco/index.html` & `jacoco.csv` | **Instructions: 93.26%** (`24,650/26,432`)<br>**Lines: 94.09%** (`5,220/5,548`)<br>**Branches: 90.42%** (`1,605/1,775`) | **Cả 3 chỉ số đều vượt ngưỡng `> 90%`** |
-| **Frontend Unit Test (Vitest)** | `cd frontend; npm test` | **12/12 files \| 94/94 tests PASS** | `voiceOrder.test.js` 47 tests, `services` 7 files, `unit` 5 files |
-| **Automation UI / E2E (Playwright)** | `cd frontend; npm run test:e2e:report` | **28/28 tests PASS** (`1.2m`) | Tự khởi động Vite port `4173`, dùng `mockApi.js` nên không cần bật Backend |
-| **Allure HTML Report** | `cd frontend; npm run allure:open` | **Đã sinh thành công** tại `frontend/allure-report/` | Hiển thị đầy đủ 28 kịch bản + các bước `allure.step` |
+| **Backend (Unit + Integration + API + Concurrency)** | `mvn clean test` (JDK 21) | **230/230 PASS** (`0 Failures, 0 Errors, 0 Skipped`) | 54 file test (Unit 132 + Integration 51 + API 45 + Concurrency 2), phân tích 134 classes |
+| **Độ phủ JaCoCo Backend** | `target/site/jacoco/index.html` & `jacoco.csv` | **Instructions: 93.56%** (`24,729/26,432`)<br>**Lines: 94.32%** (`5,233/5,548`)<br>**Branches: 90.42%** (`1,605/1,775`) | **Cả 3 chỉ số đều vượt ngưỡng `> 90%`** (`127/134` class được phủ) |
+| **Frontend Unit Test (Vitest)** | `cd frontend; npm test` | **14/14 files \| 107/107 tests PASS** | Phủ 100% file trong `frontend/src/utils/` (5 files) & `frontend/src/services/` (9 files) |
+| **Automation UI / E2E (Playwright)** | `cd frontend; npm run test:e2e:report` | **30/30 tests PASS** (`1.7m`) | Tự khởi động Vite port `4173`, dùng `mockApi.js` nên không cần bật Backend |
+| **Allure HTML Report** | `cd frontend; npm run allure:open` | **Đã sinh thành công** tại `frontend/allure-report/` | Hiển thị đầy đủ 30 kịch bản + các bước `allure.step` |
+| **Tổng cộng toàn hệ thống (Automated)** | Maven + Vitest + Playwright | **367/367 tests PASS trên 74 file** (`0 Failed, 0 Skipped`) | Kèm **155** request Postman (`Api/postman/`) + **750** mẫu tải JMeter |
 | **Performance (JMeter)** | Theo `Performance/README.md` (`30` luồng x `5` vòng) | Đã chạy trước đó: **750 requests**, **0.00% lỗi**, **349.32 req/s**, p95 = `70.45ms` | Lưu ý: `mvn clean` xóa `target/`; cần chạy lại JMeter trước buổi demo nếu muốn mở HTML mới tại `target/jmeter/html-report/index.html` |
 
 ---
@@ -136,12 +141,12 @@ frontend/
 
 | STT | Tên file | Nội dung & Số liệu mới nhất |
 | :-: | :--- | :--- |
-| 1 | `01_General_TestCase_Report.xlsx` | **194 Test Case** BDD trên 9 phân hệ (`188 Đạt`, `0 Không đạt`, `6 Chưa thực thi`; Bug tracking: `4 Mở`, `8 Đã đóng`) + sheet `Tổng quan` tự tổng hợp bằng công thức Excel. |
+| 1 | `01_General_TestCase_Report.xlsx` | **202 Test Case** BDD trên 9 phân hệ (`194 Đạt`, `0 Không đạt`, `8 Chưa thực thi`; Bug tracking: `7 Mở`, `8 Đã đóng`) + sheet `Tổng quan` + sheet chi tiết **`10_BaoCao_Loi_Chi_Tiet`** (`15` Bug chuẩn Jira, gồm `BUG-008` mới phát hiện ở `paymentStatusPoller.js`). |
 | 2 | `02_TestCase_Viewpoint.xlsx` | **1,071 dòng Viewpoint** tách theo từng màn hình `SR_001`–`SR_020` (`Hiển thị` / `Data` / `Input format` / `Validate` / `Action`). |
-| 3 | `03_TestCase_Screen.xlsx` | **1,129 Test Case** cấp control cho 20 màn hình đối soát khớp 100% JSX thật (`218 Đạt` tự động, `911 Chưa chạy`; `482 Giao diện`, `334 Chức năng`, `313 Validate`). |
-| 4 | `04_TestCase_API.xlsx` | **268 API Test Case** cho 11 nhóm REST/GraphQL (`236 Tự động Đạt`, `32 Thủ công Chưa chạy`). |
-| 5 | `05_Frontend_Unit_Test_Report.docx` | Checklist UT Frontend (`94/94 Vitest` + `28/28 Playwright E2E`). |
-| 6 | `06_Backend_Unit_Test_Report.docx` | Checklist UT Backend (`222/222 Maven PASS`, JaCoCo `93.26% Inst / 94.09% Line / 90.42% Branch`). |
+| 3 | `03_TestCase_Screen.xlsx` | **1,129 Test Case** cấp control cho 20 màn hình đối soát khớp 100% JSX thật (`220 Đạt` tự động, `909 Chưa chạy`; `482 Giao diện`, `334 Chức năng`, `313 Validate`). |
+| 4 | `04_TestCase_API.xlsx` | **268 API Test Case** cho 11 nhóm REST/GraphQL (`239 Tự động Đạt`, `29 Thủ công Chưa chạy`). |
+| 5 | `05_Frontend_Unit_Test_Report.docx` | Checklist UT Frontend (`14 files / 107 Vitest PASS` + `30/30 Playwright E2E PASS`). |
+| 6 | `06_Backend_Unit_Test_Report.docx` | Checklist UT Backend (`230/230 Maven PASS`, JaCoCo `93.56% Inst / 94.32% Line / 90.42% Branch`). |
 | 7 | `07_Frontend_Code_Review_Report.docx` | Checklist Review Code Frontend (đối chiếu ESLint). |
 
 ---
@@ -167,23 +172,23 @@ frontend/
 ### A. Danh sách 9 hạng mục nộp báo cáo / code test
 | Yêu cầu của thầy | Trạng thái | Minh chứng trong repo |
 | :--- | :---: | :--- |
-| 1. General TestCase Report | **Đã xong** | `Report/01_General_TestCase_Report.xlsx` (194 TC) |
+| 1. General TestCase Report | **Đã xong** | `Report/01_General_TestCase_Report.xlsx` (202 TC + `10_BaoCao_Loi_Chi_Tiet` 15 Bug) |
 | 2. TestCase Viewpoint | **Đã xong** | `Report/02_TestCase_Viewpoint.xlsx` (1,071 viewpoints) |
 | 3. TestCase Screen | **Đã xong** | `Report/03_TestCase_Screen.xlsx` (1,129 TC) |
-| 4. TestCase API (+ Postman) | **Đã xong** | `Report/04_TestCase_API.xlsx` (268 TC) + `Api/postman/*.json` |
-| 5. Frontend Unit Test Report | **Đã xong** | `Report/05_Frontend_Unit_Test_Report.docx` + `frontend/test/` |
-| 6. Backend Unit Test Report | **Đã xong** | `Report/06_Backend_Unit_Test_Report.docx` (`222/222`, >90% coverage) |
+| 4. TestCase API (+ Postman) | **Đã xong** | `Report/04_TestCase_API.xlsx` (268 TC) + `Api/postman/*.json` (**155 requests**, port `8081`) |
+| 5. Frontend Unit Test Report | **Đã xong** | `Report/05_Frontend_Unit_Test_Report.docx` + `frontend/test/` (`14/14` files, `107/107` PASS) |
+| 6. Backend Unit Test Report | **Đã xong** | `Report/06_Backend_Unit_Test_Report.docx` (`230/230` PASS, >90% coverage) |
 | 7. Frontend Code Review Report | **Đã xong** | `Report/07_Frontend_Code_Review_Report.docx` |
-| 8. Automation Test Scripts | **Đã xong** | `frontend/test/e2e/*.spec.js` (28 Playwright tests) + `src/test/` |
+| 8. Automation Test Scripts | **Đã xong** | `frontend/test/e2e/*.spec.js` (30 Playwright tests) + `src/test/` (54 Java test files) |
 | 9. Allure Automation Test Report | **Đã xong** | `frontend/allure-report/` (`npm run test:e2e:report`) |
 
 ### B. Các yêu cầu chấm điểm, GitHub, Bug & Hạ tầng mở rộng
 | Yêu cầu mở rộng thầy hỏi khi vấn đáp | Trạng thái | Chi tiết thực tế / Việc bạn cần lưu ý thêm |
 | :--- | :---: | :--- |
 | Đủ **5 tầng kiểm thử** (Unit, Integration, API, UI/E2E, Performance) chạy tại chỗ | **Đã xong** | Đủ cả 5 tầng: Vitest + JUnit/Mockito + `@SpringBootTest` Integration + MockMvc/Postman + Playwright/Allure + Concurrency/JMeter. |
-| **Coverage > 90%** (kể cả Branch Coverage) | **Đã xong** | JaCoCo đạt **93.26% Instructions**, **94.09% Lines**, **90.42% Branches** (`1,605/1,775`). Còn `170` nhánh chưa phủ chủ yếu nằm ở catch lỗi IO hiếm gặp / nhánh phụ trợ trong các class cấu hình/exception ngoài luồng chính. |
-| **GitHub CI/CD xanh mới được merge + PR + Owner duyệt** | **Đã xong quy trình PR & CI** | Workflow `.github/workflows/deploy.yml` chạy CI cả BE + FE. PR #6 & PR #8 đã chạy tick xanh và merge; bạn cần đẩy nốt nhánh `feat/test/dung-e2e-28` thành PR mới. **Lưu ý:** Rule *chỉ Owner mới bấm merge được* nằm trong **GitHub Settings -> Branches -> Branch protection rules** (Owner tài khoản repo bật trên web GitHub). |
-| **Quản lý Bug trên Jira + mỗi bug có PR riêng vào dev** | **Cần làm thêm trên Jira** | Trong `01_General_TestCase_Report.xlsx` đã phân loại rõ danh sách mã bug (`BUG-001..005`, `BUG-C01..C06`, bước tái hiện & kết quả). Nếu thầy kiểm tra giao diện Jira thật, bạn cần tạo các issue này trên **Jira** và đính kèm link vào báo cáo/slide. |
+| **Coverage > 90%** (kể cả Branch Coverage) | **Đã xong** | JaCoCo đạt **93.56% Instructions**, **94.32% Lines**, **90.42% Branches** (`1,605/1,775`). Còn `170` nhánh chưa phủ chủ yếu nằm ở catch lỗi IO hiếm gặp / nhánh phụ trợ trong các class cấu hình/exception ngoài luồng chính. |
+| **GitHub CI/CD xanh mới được merge + PR + Owner duyệt** | **Đã xong quy trình PR & CI** | Workflow `.github/workflows/deploy.yml` chạy CI cả BE + FE. PR #6, #8, #9 đã chạy tick xanh và merge; bạn cần đẩy nốt nhánh `feat/test/dung-e2e-28` lên PR. **Lưu ý:** Rule *chỉ Owner mới bấm merge được* nằm trong **GitHub Settings -> Branches -> Branch protection rules** (Owner tài khoản repo bật trên web GitHub). |
+| **Quản lý Bug trên Jira + mỗi bug có PR riêng vào dev** | **Cần làm thêm trên Jira** | Sheet `10_BaoCao_Loi_Chi_Tiet` trong `01_General_TestCase_Report.xlsx` đã chuẩn hóa đủ 15 Bug (`BUG-001..008`, `BUG-C01..C06b`) với Severity/Priority, Steps tái hiện, Actual/Expected & dòng code. Bạn chỉ việc copy lên Jira để tạo ticket & đính link vào slide. |
 | **Deploy trên EC2 / Performance chạy trên VPS** | **Dùng Render/Vercel/Supabase; EC2/VPS chưa cài** | Hiện hệ thống deploy bằng **Render (Docker) + Vercel + Supabase**, chưa có hạ tầng **AWS EC2**. Kịch bản JMeter (`SelfOrderingLoadTest.jmx`) đã hỗ trợ truyền `-Jhost=<VPS_IP> -Jport=<PORT>` để bắn tải vào VPS/server thật nếu nhóm thuê VPS để demo. |
 | **Slide trình bày & Báo cáo PDF 6 mục** (Giới thiệu, RTM, Black/White-box, 5 loại test, Kết quả, Kết luận) | **Cần bạn đóng gói Slide/PDF** | Toàn bộ số liệu, bảng Pass/Fail, Coverage > 90%, bug list, JMeter & Allure đã có đầy đủ trong bộ 7 file Report và tài liệu này để copy sang Slide / xuất PDF nộp. |
 
@@ -200,14 +205,14 @@ frontend/
 
 ### 6.1. Chạy TẤT CẢ Test (Full Test Suite)
 
-1. **Chạy toàn bộ Backend (`222/222` tests: Unit + Integration + API + Performance Concurrency) & xuất JaCoCo HTML:**
+1. **Chạy toàn bộ Backend (`230/230` tests: Unit + Integration + API + Performance Concurrency) & xuất JaCoCo HTML:**
    ```powershell
    $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-21.0.11.10-hotspot'
    mvn clean test
    ```
-   - Mở báo cáo độ phủ sau khi chạy xong: `target\site\jacoco\index.html` (`93.26% Inst`, `94.09% Line`, `90.42% Branch`).
+   - Mở báo cáo độ phủ sau khi chạy xong: `target\site\jacoco\index.html` (`93.56% Inst`, `94.32% Line`, `90.42% Branch`).
 
-2. **Chạy toàn bộ Frontend Unit Test (`12` files / `94` tests Vitest):**
+2. **Chạy toàn bộ Frontend Unit Test (`14` files / `107` tests Vitest):**
    ```powershell
    cd frontend
    npm test
@@ -217,7 +222,7 @@ frontend/
      npm run test:coverage
      ```
 
-3. **Chạy toàn bộ Automation UI / E2E (`28/28` kịch bản Playwright) & xuất Allure Report:**
+3. **Chạy toàn bộ Automation UI / E2E (`30/30` kịch bản Playwright) & xuất Allure Report:**
    ```powershell
    cd frontend
    npm run test:e2e:report
