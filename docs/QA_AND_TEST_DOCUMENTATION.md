@@ -136,7 +136,7 @@ frontend/
 
 | STT | Tên file | Nội dung & Số liệu mới nhất |
 | :-: | :--- | :--- |
-| 1 | `01_General_TestCase_Report.xlsx` | **194 Test Case** BDD trên 9 phân hệ (`188 Đạt`, `0 Không đạt`, `6 Chưa thực thi`; Bug tracking: `4 Mở`, `8 Đã đóng`) + sheet `Tổng quan` tự tổng hợp bằng công thức Excel. |
+| 1 | `01_General_TestCase_Report.xlsx` | **196 Test Case** BDD trên 9 phân hệ (`188 Đạt`, `0 Không đạt`, `8 Chưa thực thi`; Bug tracking: `6 Mở`, `8 Đã đóng`) + sheet `Tổng quan` + sheet chi tiết **`10_BaoCao_Loi_Chi_Tiet`** (`14` Bug chuẩn Jira). |
 | 2 | `02_TestCase_Viewpoint.xlsx` | **1,071 dòng Viewpoint** tách theo từng màn hình `SR_001`–`SR_020` (`Hiển thị` / `Data` / `Input format` / `Validate` / `Action`). |
 | 3 | `03_TestCase_Screen.xlsx` | **1,129 Test Case** cấp control cho 20 màn hình đối soát khớp 100% JSX thật (`218 Đạt` tự động, `911 Chưa chạy`; `482 Giao diện`, `334 Chức năng`, `313 Validate`). |
 | 4 | `04_TestCase_API.xlsx` | **268 API Test Case** cho 11 nhóm REST/GraphQL (`236 Tự động Đạt`, `32 Thủ công Chưa chạy`). |
@@ -167,10 +167,10 @@ frontend/
 ### A. Danh sách 9 hạng mục nộp báo cáo / code test
 | Yêu cầu của thầy | Trạng thái | Minh chứng trong repo |
 | :--- | :---: | :--- |
-| 1. General TestCase Report | **Đã xong** | `Report/01_General_TestCase_Report.xlsx` (194 TC) |
+| 1. General TestCase Report | **Đã xong** | `Report/01_General_TestCase_Report.xlsx` (196 TC + `10_BaoCao_Loi_Chi_Tiet` 14 Bug) |
 | 2. TestCase Viewpoint | **Đã xong** | `Report/02_TestCase_Viewpoint.xlsx` (1,071 viewpoints) |
 | 3. TestCase Screen | **Đã xong** | `Report/03_TestCase_Screen.xlsx` (1,129 TC) |
-| 4. TestCase API (+ Postman) | **Đã xong** | `Report/04_TestCase_API.xlsx` (268 TC) + `Api/postman/*.json` |
+| 4. TestCase API (+ Postman) | **Đã xong** | `Report/04_TestCase_API.xlsx` (268 TC) + `Api/postman/*.json` (**155 requests**, port `8081`) |
 | 5. Frontend Unit Test Report | **Đã xong** | `Report/05_Frontend_Unit_Test_Report.docx` + `frontend/test/` |
 | 6. Backend Unit Test Report | **Đã xong** | `Report/06_Backend_Unit_Test_Report.docx` (`222/222`, >90% coverage) |
 | 7. Frontend Code Review Report | **Đã xong** | `Report/07_Frontend_Code_Review_Report.docx` |
@@ -183,7 +183,7 @@ frontend/
 | Đủ **5 tầng kiểm thử** (Unit, Integration, API, UI/E2E, Performance) chạy tại chỗ | **Đã xong** | Đủ cả 5 tầng: Vitest + JUnit/Mockito + `@SpringBootTest` Integration + MockMvc/Postman + Playwright/Allure + Concurrency/JMeter. |
 | **Coverage > 90%** (kể cả Branch Coverage) | **Đã xong** | JaCoCo đạt **93.26% Instructions**, **94.09% Lines**, **90.42% Branches** (`1,605/1,775`). Còn `170` nhánh chưa phủ chủ yếu nằm ở catch lỗi IO hiếm gặp / nhánh phụ trợ trong các class cấu hình/exception ngoài luồng chính. |
 | **GitHub CI/CD xanh mới được merge + PR + Owner duyệt** | **Đã xong quy trình PR & CI** | Workflow `.github/workflows/deploy.yml` chạy CI cả BE + FE. PR #6 & PR #8 đã chạy tick xanh và merge; bạn cần đẩy nốt nhánh `feat/test/dung-e2e-28` thành PR mới. **Lưu ý:** Rule *chỉ Owner mới bấm merge được* nằm trong **GitHub Settings -> Branches -> Branch protection rules** (Owner tài khoản repo bật trên web GitHub). |
-| **Quản lý Bug trên Jira + mỗi bug có PR riêng vào dev** | **Cần làm thêm trên Jira** | Trong `01_General_TestCase_Report.xlsx` đã phân loại rõ danh sách mã bug (`BUG-001..005`, `BUG-C01..C06`, bước tái hiện & kết quả). Nếu thầy kiểm tra giao diện Jira thật, bạn cần tạo các issue này trên **Jira** và đính kèm link vào báo cáo/slide. |
+| **Quản lý Bug trên Jira + mỗi bug có PR riêng vào dev** | **Cần làm thêm trên Jira** | Sheet `10_BaoCao_Loi_Chi_Tiet` trong `01_General_TestCase_Report.xlsx` đã chuẩn hóa đủ 14 Bug (`BUG-001..007`, `BUG-C01..C06b`) với Severity/Priority, Steps tái hiện, Actual/Expected & dòng code. Bạn chỉ việc copy lên Jira để tạo ticket & đính link vào slide. |
 | **Deploy trên EC2 / Performance chạy trên VPS** | **Dùng Render/Vercel/Supabase; EC2/VPS chưa cài** | Hiện hệ thống deploy bằng **Render (Docker) + Vercel + Supabase**, chưa có hạ tầng **AWS EC2**. Kịch bản JMeter (`SelfOrderingLoadTest.jmx`) đã hỗ trợ truyền `-Jhost=<VPS_IP> -Jport=<PORT>` để bắn tải vào VPS/server thật nếu nhóm thuê VPS để demo. |
 | **Slide trình bày & Báo cáo PDF 6 mục** (Giới thiệu, RTM, Black/White-box, 5 loại test, Kết quả, Kết luận) | **Cần bạn đóng gói Slide/PDF** | Toàn bộ số liệu, bảng Pass/Fail, Coverage > 90%, bug list, JMeter & Allure đã có đầy đủ trong bộ 7 file Report và tài liệu này để copy sang Slide / xuất PDF nộp. |
 
