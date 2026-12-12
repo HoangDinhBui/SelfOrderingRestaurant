@@ -1,27 +1,134 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { FaUtensils, FaQrcode, FaCamera, FaTimes, FaArrowRight } from "react-icons/fa";
 import welcomeBg from "../../../assets/img/CaptiveBg.jpg";
+import { parseTableQrPayload } from "../../../utils/qrTableParser";
 
 const CaptivePortal = () => {
   const navigate = useNavigate();
   const [showQrModal, setShowQrModal] = useState(false);
   const [manualTable, setManualTable] = useState("1");
   const [isScanning, setIsScanning] = useState(false);
+  const [scanError, setScanError] = useState("");
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const rafRef = useRef(null);
+
+  const stopCamera = useCallback(() => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsScanning(false);
+  }, []);
+
+  useEffect(() => {
+    return () => stopCamera();
+  }, [stopCamera]);
+
+  const handleCloseModal = () => {
+    stopCamera();
+    setScanError("");
+    setShowQrModal(false);
+  };
 
   const handleQuickGoTable = (num) => {
     const tableNumber = num || manualTable || "1";
+    stopCamera();
     localStorage.setItem("tableNumber", tableNumber);
     navigate(`/table/${tableNumber}`);
   };
 
-  const handleStartScan = () => {
-    setIsScanning(true);
-    // Giả lập quét camera nhận diện sau 1.5s hoặc cho phép chọn bàn
-    setTimeout(() => {
-      setIsScanning(false);
-      handleQuickGoTable(manualTable || "1");
-    }, 1500);
+  const handleStartScan = async () => {
+    setScanError("");
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setScanError(
+        "Trình duyệt không hỗ trợ truy cập Camera. Vui lòng dùng Chrome/Safari bản mới nhất trên HTTPS."
+      );
+      return;
+    }
+
+    if (typeof window === "undefined" || !("BarcodeDetector" in window)) {
+      setScanError(
+        "Trình duyệt này chưa hỗ trợ quét mã QR trực tiếp (BarcodeDetector). Vui lòng dùng ứng dụng Camera điện thoại để quét mã QR trên bàn."
+      );
+      return;
+    }
+
+    try {
+      stopCamera();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+
+      streamRef.current = stream;
+      setIsScanning(true);
+
+      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+
+      const attachAndScan = async () => {
+        const video = videoRef.current;
+        if (!video || !streamRef.current) return;
+
+        if (video.srcObject !== streamRef.current) {
+          video.srcObject = streamRef.current;
+          try {
+            await video.play();
+          } catch {
+            // Autoplay might wait for readyState; continue polling frames
+          }
+        }
+
+        if (video.readyState >= 2) {
+          try {
+            const barcodes = await detector.detect(video);
+            for (const barcode of barcodes) {
+              const tableNumber = parseTableQrPayload(barcode.rawValue);
+              if (tableNumber) {
+                stopCamera();
+                setShowQrModal(false);
+                localStorage.setItem("tableNumber", tableNumber);
+                navigate(`/table/${tableNumber}`);
+                return;
+              }
+              if (barcode.rawValue) {
+                setScanError(
+                  "Mã QR không hợp lệ. Vui lòng quét đúng mã QR đặt trên bàn ăn của nhà hàng."
+                );
+              }
+            }
+          } catch {
+            // Ignore transient frame decode errors while camera focuses
+          }
+        }
+
+        if (streamRef.current) {
+          rafRef.current = requestAnimationFrame(attachAndScan);
+        }
+      };
+
+      rafRef.current = requestAnimationFrame(attachAndScan);
+    } catch (err) {
+      stopCamera();
+      if (err?.name === "NotAllowedError" || err?.name === "PermissionDeniedError") {
+        setScanError(
+          "Bạn đã từ chối quyền truy cập Camera. Vui lòng cấp quyền Camera trong trình duyệt để quét mã QR."
+        );
+      } else if (err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError") {
+        setScanError("Không tìm thấy thiết bị Camera trên máy của bạn.");
+      } else {
+        setScanError("Không thể khởi động Camera. Vui lòng thử lại hoặc dùng Camera điện thoại.");
+      }
+    }
   };
 
   return (
@@ -156,7 +263,7 @@ const CaptivePortal = () => {
           <div className="relative w-full max-w-sm rounded-3xl bg-[#1A1A1A] border border-white/15 p-6 text-white shadow-2xl">
             {/* Close Button */}
             <button
-              onClick={() => setShowQrModal(false)}
+              onClick={handleCloseModal}
               className="absolute top-4 right-4 p-2 text-gray-400 hover:text-white rounded-full bg-white/5 hover:bg-white/10 transition"
             >
               <FaTimes />
@@ -218,17 +325,40 @@ const CaptivePortal = () => {
                 </div>
               </div>
 
-              {/* Camera Scanner Simulation */}
-              <div className="pt-2 border-t border-white/10">
+              {/* Real Camera QR Scanner */}
+              <div className="pt-2 border-t border-white/10 space-y-3">
+                {isScanning && (
+                  <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-black border border-[#B83818]/60">
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      autoPlay
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="w-44 h-44 rounded-2xl border-2 border-[#B83818] shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
+                    </div>
+                  </div>
+                )}
+
+                {scanError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-200 text-xs leading-relaxed"
+                  >
+                    {scanError}
+                  </div>
+                )}
+
                 <button
-                  onClick={handleStartScan}
-                  disabled={isScanning}
-                  className="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-gray-300 font-medium flex items-center justify-center gap-2 border border-white/10 transition"
+                  onClick={isScanning ? stopCamera : handleStartScan}
+                  className="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-gray-200 font-medium flex items-center justify-center gap-2 border border-white/10 transition"
                 >
                   <FaCamera />
                   <span>
                     {isScanning
-                      ? "Đang quét mã QR từ Camera..."
+                      ? "Dừng quét Camera"
                       : "Quét trực tiếp qua Camera"}
                   </span>
                 </button>
