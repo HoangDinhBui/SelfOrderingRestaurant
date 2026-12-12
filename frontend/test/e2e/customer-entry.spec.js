@@ -7,7 +7,7 @@ test.describe("Khách hàng - Cổng vào & Trang chủ bàn ăn (SR_001, SR_002
     await installApiMocks(page);
   });
 
-  test("SR_001: Quét QR / chọn nhanh Bàn 5 và điều hướng sang /table/5", async ({ page }) => {
+  test("SR_001: Cổng vào chỉ cho phép quét QR, không hiển thị chọn nhanh hoặc nhập tay số bàn (BUG-005)", async ({ page }) => {
     await allure.feature("SR_001 - Captive Portal");
     await allure.severity("critical");
 
@@ -16,28 +16,20 @@ test.describe("Khách hàng - Cổng vào & Trang chủ bàn ăn (SR_001, SR_002
       await expect(page.getByRole("heading", { name: "Bon Appétit" })).toBeVisible();
     });
 
-    await runStep("Mở hộp thoại Quét mã QR và chọn nhanh Bàn 5", async () => {
+    await runStep("Mở hộp thoại Quét mã QR và xác nhận không còn nút chọn nhanh hay ô nhập số bàn", async () => {
       await page.getByRole("button", { name: /Quét mã QR ngay!/i }).click();
       await expect(page.getByRole("heading", { name: "Vào bàn gọi món" })).toBeVisible();
-      await page.getByRole("button", { name: "Bàn 5", exact: true }).click();
-    });
-
-    await runStep("Xác nhận chuyển tới /table/5 và lưu localStorage", async () => {
-      await expect(page).toHaveURL(/\/table\/5$/);
-      await expect(page.getByText("Bàn số")).toBeVisible();
-      const storedTable = await page.evaluate(() => localStorage.getItem("tableNumber"));
-      expect(storedTable).toBe("5");
+      await expect(page.getByRole("button", { name: /Quét trực tiếp qua Camera/i })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Bàn 5", exact: true })).toHaveCount(0);
+      await expect(page.getByPlaceholder("VD: 1, 2, 10...")).toHaveCount(0);
     });
   });
 
-  test("SR_001: Nhập số bàn thủ công và chuyển trang Đăng nhập", async ({ page }) => {
+  test("SR_001: Điều hướng trực tiếp từ QR bàn ăn (/table/5) và chuyển trang Đăng nhập", async ({ page }) => {
     await allure.feature("SR_001 - Captive Portal");
-    await page.goto("/captive-portal");
-
-    await page.getByRole("button", { name: /Quét mã QR ngay!/i }).click();
-    await page.getByPlaceholder("VD: 1, 2, 10...").fill("12");
-    await page.getByRole("button", { name: /^Vào$/ }).click();
-    await expect(page).toHaveURL(/\/table\/12$/);
+    await page.goto("/table/5");
+    await expect(page).toHaveURL(/\/table\/5$/);
+    await expect(page.getByText("Bàn số")).toBeVisible();
 
     await page.goto("/captive-portal");
     await page.getByRole("button", { name: "Đăng nhập" }).click();

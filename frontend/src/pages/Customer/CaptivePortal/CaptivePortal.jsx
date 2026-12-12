@@ -1,26 +1,20 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FaUtensils, FaQrcode, FaCamera, FaTimes, FaArrowRight } from "react-icons/fa";
+import { FaUtensils, FaQrcode, FaCamera, FaTimes } from "react-icons/fa";
 import welcomeBg from "../../../assets/img/CaptiveBg.jpg";
 
 const CaptivePortal = () => {
   const navigate = useNavigate();
   const [showQrModal, setShowQrModal] = useState(false);
-  const [manualTable, setManualTable] = useState("1");
   const [isScanning, setIsScanning] = useState(false);
-
-  const handleQuickGoTable = (num) => {
-    const tableNumber = num || manualTable || "1";
-    localStorage.setItem("tableNumber", tableNumber);
-    navigate(`/table/${tableNumber}`);
-  };
 
   const handleStartScan = () => {
     setIsScanning(true);
-    // Giả lập quét camera nhận diện sau 1.5s hoặc cho phép chọn bàn
+    // Giả lập quét camera nhận diện sau 1.5s
     setTimeout(() => {
       setIsScanning(false);
-      handleQuickGoTable(manualTable || "1");
+      localStorage.setItem("tableNumber", "1");
+      navigate("/table/1");
     }, 1500);
   };
 
@@ -168,62 +162,17 @@ const CaptivePortal = () => {
               </div>
               <h3 className="text-lg font-bold">Vào bàn gọi món</h3>
               <p className="text-xs text-gray-400 mt-1">
-                Quét mã tại bàn hoặc chọn nhanh số bàn để trải nghiệm
+                Vui lòng quét mã QR đặt trên bàn ăn của bạn để bắt đầu gọi món
               </p>
             </div>
 
-            {/* Fast Table Selection for testing */}
             <div className="space-y-4">
+              {/* Camera Scanner Action */}
               <div>
-                <label className="text-xs text-gray-400 mb-1.5 block">
-                  Chọn nhanh số bàn mẫu:
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[1, 2, 5, 8].map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => handleQuickGoTable(t)}
-                      className={`py-2 rounded-xl text-sm font-semibold border transition ${
-                        manualTable === String(t)
-                          ? "bg-[#B83818] border-[#B83818] text-white shadow-md"
-                          : "bg-white/5 border-white/10 text-gray-200 hover:bg-white/10"
-                      }`}
-                    >
-                      Bàn {t}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="text-xs text-gray-400 mb-1.5 block">
-                  Hoặc nhập số bàn bất kỳ:
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    min="1"
-                    value={manualTable}
-                    onChange={(e) => setManualTable(e.target.value)}
-                    placeholder="VD: 1, 2, 10..."
-                    className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-[#B83818]"
-                  />
-                  <button
-                    onClick={() => handleQuickGoTable(manualTable)}
-                    className="px-4 py-2.5 rounded-xl bg-[#B83818] hover:bg-[#a63013] text-white font-medium flex items-center gap-1 transition"
-                  >
-                    <span>Vào</span>
-                    <FaArrowRight className="text-xs" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Camera Scanner Simulation */}
-              <div className="pt-2 border-t border-white/10">
                 <button
                   onClick={handleStartScan}
                   disabled={isScanning}
-                  className="w-full py-3 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-gray-300 font-medium flex items-center justify-center gap-2 border border-white/10 transition"
+                  className="w-full py-3 rounded-xl bg-[#B83818] hover:bg-[#a63013] disabled:opacity-60 text-sm text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-[#B83818]/30 transition"
                 >
                   <FaCamera />
                   <span>
