@@ -39,11 +39,22 @@ const CaptivePortal = () => {
     setShowQrModal(false);
   };
 
-  const handleQuickGoTable = (num) => {
-    const tableNumber = num || manualTable || "1";
+  const enterTableSession = (nextTable) => {
+    const normalizedTable = String(nextTable || "1").trim();
+    const prevTable = localStorage.getItem("tableNumber");
+    if (prevTable && prevTable !== normalizedTable) {
+      // Clear stale order session from a previous table so Home.jsx doesn't redirect back
+      localStorage.removeItem("latestOrderInfo");
+      sessionStorage.removeItem("latestOrderInfo");
+    }
     stopCamera();
-    localStorage.setItem("tableNumber", tableNumber);
-    navigate(`/table/${tableNumber}`);
+    setShowQrModal(false);
+    localStorage.setItem("tableNumber", normalizedTable);
+    navigate(`/table/${normalizedTable}`);
+  };
+
+  const handleQuickGoTable = (num) => {
+    enterTableSession(num || manualTable || "1");
   };
 
   const handleStartScan = async () => {
@@ -94,10 +105,7 @@ const CaptivePortal = () => {
             for (const barcode of barcodes) {
               const tableNumber = parseTableQrPayload(barcode.rawValue);
               if (tableNumber) {
-                stopCamera();
-                setShowQrModal(false);
-                localStorage.setItem("tableNumber", tableNumber);
-                navigate(`/table/${tableNumber}`);
+                enterTableSession(tableNumber);
                 return;
               }
               if (barcode.rawValue) {
