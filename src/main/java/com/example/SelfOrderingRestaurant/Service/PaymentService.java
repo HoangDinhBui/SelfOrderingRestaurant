@@ -16,6 +16,8 @@ import com.example.SelfOrderingRestaurant.Enum.NotificationType;
 import com.example.SelfOrderingRestaurant.Enum.PaymentMethod;
 import com.example.SelfOrderingRestaurant.Enum.PaymentStatus;
 import com.example.SelfOrderingRestaurant.Enum.TableStatus;
+import com.example.SelfOrderingRestaurant.Exception.BadRequestException;
+import com.example.SelfOrderingRestaurant.Exception.ResourceNotFoundException;
 import com.example.SelfOrderingRestaurant.Repository.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityNotFoundException;
@@ -661,6 +663,41 @@ public class PaymentService {
         // The status will be updated to PAID when the payment is confirmed
 
         log.info("Cash payment request processed successfully for order ID: {}", orderId);
+    }
+
+    @Transactional
+    public List<Order> settleTableCash(Integer tableNumber, List<Integer> orderIds) {
+        DinningTable table = tableRepository.findByIdForUpdate(tableNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn " + tableNumber));
+        List<Order> orders = orderRepository.findServingUnpaidOrdersOnTable(tableNumber);
+        Set<Integer> expectedIds = orders.stream().map(Order::getOrderId).collect(Collectors.toSet());
+        if (orders.isEmpty() || orderIds == null || !expectedIds.equals(new HashSet<>(orderIds))) {
+            throw new BadRequestException("Đơn chưa thanh toán đã thay đổi. Vui lòng mở lại phiếu thanh toán.");
+        }
+
+        for (Order order : orders) {
+            Payment payment = paymentRepository.findByOrder_OrderId(order.getOrderId());
+            if (payment != null && (payment.getStatus() == PaymentStatus.PENDING
+                    || payment.getStatus() == PaymentStatus.PAID)) {
+                throw new BadRequestException("Đơn #" + order.getOrderId() + " có giao dịch cần kiểm tra trước khi thu tiền mặt.");
+            }
+            if (payment == null) {
+                payment = new Payment();
+                payment.setOrder(order);
+                payment.setCustomer(order.getCustomer());
+            }
+            BigDecimal discount = order.getDiscount() == null ? BigDecimal.ZERO : order.getDiscount();
+            BigDecimal amount = order.getTotalAmount().subtract(discount).max(BigDecimal.ZERO);
+            payment.setTransactionId(generateTransactionId());
+            payment.setAmount(amount);
+            payment.setPaymentMethod(PaymentMethod.CASH);
+            payment.setPaymentDate(LocalDateTime.now());
+            payment.setStatus(PaymentStatus.PAID);
+            paymentRepository.save(payment);
+            markOrderPaid(order, amount);
+        }
+        table.setTableStatus(hasUnpaidOrdersForTable(tableNumber) ? TableStatus.OCCUPIED : TableStatus.AVAILABLE);
+        return orders;
     }
 
     public PaymentResponseDTO getPaymentById(Integer paymentId) {

@@ -23,6 +23,7 @@ type Order {
   tableNumber: Int!
   status: String!
   totalAmount: Float!
+  discount: Float
   paymentStatus: String
   items: [OrderItem!]!
   reservationTime: String

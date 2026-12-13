@@ -593,6 +593,13 @@ public class PaymentController {
         }
     }
 
+    @PostMapping("/tables/{tableNumber}/cash")
+    public ResponseEntity<Void> settleTableCash(@PathVariable Integer tableNumber,
+                                                @RequestBody List<Integer> orderIds) {
+        paymentService.settleTableCash(tableNumber, orderIds).forEach(this::sendPaymentStatusUpdatedMessage);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/payment/cash/{orderId}")
     public ResponseEntity<?> processCashPayment(@PathVariable Integer orderId) {
         try {

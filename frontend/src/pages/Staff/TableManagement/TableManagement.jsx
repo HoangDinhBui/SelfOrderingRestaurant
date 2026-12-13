@@ -3,6 +3,7 @@ import MenuBarStaff from "../../../components/layout/MenuBar_Staff.jsx";
 import { isOffTable } from "../../../utils/reservation";
 import MenuBar from "../../../components/layout/MenuBar.jsx";
 import axios from "axios";
+import { cashAmountDue, settleTableCash, tableCashOrders } from "../../../services/paymentAPI";
 import { debounce } from "lodash";
 import { useMemo } from "react";
 import ManualOrderModal from "../../../components/order/ManualOrderModal";
@@ -14,6 +15,8 @@ const TableManagementStaff = () => {
   const [selectedTable, setSelectedTable] = useState(null);
   const [isDishModalOpen, setIsDishModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paidOrderIds, setPaidOrderIds] = useState([]);
+  const [isPaying, setIsPaying] = useState(false);
   const [isEmptyTableModalOpen, setIsEmptyTableModalOpen] = useState(false);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -523,6 +526,7 @@ const TableManagementStaff = () => {
           tableNumber
           status
           totalAmount
+          discount
           paymentStatus
           items {
             dishId
@@ -1182,67 +1186,27 @@ const TableManagementStaff = () => {
   };
 
   const handlePaymentSuccess = async () => {
-    if (!selectedTable || !selectedTable.id) {
-      console.error("Cannot update status for undefined table");
-      setOrderError("Bàn đã chọn không hợp lệ");
-      return;
-    }
-
-    console.log(`Processing payment success for table ${selectedTable.id}`);
+    if (isPaying || !selectedTable || paymentOrders.length === 0) return;
+    setIsPaying(true);
+    setOrderError(null);
+    const orderIds = paymentOrders.map((order) => order.orderId);
     try {
-      await API.put(`/api/admin/tables/${selectedTable.id}`, {
-        status: "AVAILABLE",
-      });
-
-      if (selectedTable.orders && selectedTable.orders.length > 0) {
-        for (const order of selectedTable.orders) {
-          try {
-            await API.put(`/api/orders/${order.orderId}/payment`, {
-              paymentStatus: "PAID",
-            });
-            // Bỏ handlePrintBill(order.orderId) ở đây
-          } catch (err) {
-            console.error(
-              `Error updating payment for order ${order.orderId}:`,
-              err
-            );
-            setOrderError(
-              `Không xử lý được thanh toán cho đơn ${order.orderId}`
-            );
-          }
-        }
-      }
-
-      setTables((prevTables) =>
-        prevTables.map((table) =>
-          table.id === selectedTable.id
-            ? { ...table, status: "available", orders: [] }
-            : table
-        )
-      );
-
+      await settleTableCash(selectedTable.id, orderIds);
+      setPaidOrderIds(orderIds);
       setIsPaymentModalOpen(false);
-      setIsConfirmModalOpen(false);
-      setIsSuccessModalOpen(true);
-      await fetchAllNotifications();
+      setIsDishModalOpen(false);
+      setIsPrintModalOpen(true);
+      await fetchTables();
     } catch (err) {
-      console.error("Error processing payment:", err);
-      setOrderError("Không xử lý được thanh toán");
-      setIsPaymentModalOpen(false);
+      setOrderError(err.response?.data?.message || "Không xử lý được thanh toán. Vui lòng thử lại.");
+    } finally {
+      setIsPaying(false);
     }
-    setIsConfirmModalOpen(false);
-    setIsPrintModalOpen(true); // Mở Print Modal sau khi thanh toán
   };
 
   const handleShowEmptyTableModal = () => {
     console.log("Showing empty table modal");
     setIsEmptyTableModalOpen(true);
-  };
-
-  const handlePrintReceipt = () => {
-    console.log("Initiating print receipt");
-    setIsPaymentModalOpen(false); // Đóng Payment Modal
-    setIsPrintModalOpen(true); // Mở Print Modal
   };
 
   const calculateTotalFromOrders = (orders) => {
@@ -1253,9 +1217,9 @@ const TableManagementStaff = () => {
     }, 0);
   };
 
-  const totalAmount = selectedTable?.orders
-    ? calculateTotalFromOrders(selectedTable.orders)
-    : 0;
+  const paymentOrders = tableCashOrders(selectedTable?.orders);
+  const totalAmount = calculateTotalFromOrders(selectedTable?.orders);
+  const cashTotal = paymentOrders.reduce((sum, order) => sum + cashAmountDue(order), 0);
 
   const emptyTables = tables.filter((table) => table.status === "available");
 
@@ -1773,7 +1737,7 @@ const TableManagementStaff = () => {
         <div
           className="absolute inset-0"
           style={{ backgroundColor: "rgba(0, 0, 0, 0.3)" }}
-          onClick={() => setIsPaymentModalOpen(false)}
+          onClick={() => !isPaying && setIsPaymentModalOpen(false)}
         ></div>
         <div className="bg-white rounded-lg shadow-xl p-6 w-2/3 relative z-50">
           <div className="text-center mb-4">
@@ -1791,6 +1755,7 @@ const TableManagementStaff = () => {
             </span>
             <span className="font-bold text-gray-700">Phiếu thanh toán 001</span>
           </div>
+          {orderError && <p role="alert" className="mb-3 text-red-700">{orderError}</p>}
           <div className="max-h-96 overflow-y-auto mb-4">
             <table className="w-full">
               <thead className="sticky top-0 bg-white">
@@ -1813,7 +1778,7 @@ const TableManagementStaff = () => {
                 </tr>
               </thead>
               <tbody>
-                {selectedTable.orders.flatMap((order) =>
+                {paymentOrders.flatMap((order) =>
                   order.items.map((item, index) => (
                     <tr
                       key={`${order.orderId}-item-${index}`}
@@ -1847,19 +1812,20 @@ const TableManagementStaff = () => {
           <div className="flex justify-between mt-4 border-t pt-4">
             <span className="font-bold text-gray-700">Nhân viên: 1</span>
             <span className="font-bold text-lg text-brand">
-              Total Amount: {totalAmount.toLocaleString("vi-VN")} VND
+              Total Amount: {cashTotal.toLocaleString("vi-VN")} VND
             </span>
           </div>
           <div className="mt-6 flex justify-center space-x-4">
             <button
               className="bg-gray-300 hover:bg-gray-400 text-gray-800 px-6 py-2 rounded-lg"
-              onClick={() => setIsPaymentModalOpen(false)}
+              onClick={() => !isPaying && setIsPaymentModalOpen(false)}
             >
               Hủy
             </button>
             <button
               className="!bg-green-500 hover:bg-green-600 text-white px-6 py-2 rounded-lg"
-              onClick={handlePrintReceipt}
+              onClick={handlePaymentSuccess}
+              disabled={isPaying || paymentOrders.length === 0}
             >
               Xác nhận thanh toán
             </button>
@@ -1870,16 +1836,7 @@ const TableManagementStaff = () => {
   };
 
   const handleConfirmPrint = () => {
-    if (
-      selectedTable &&
-      selectedTable.orders &&
-      selectedTable.orders.length > 0
-    ) {
-      const orderId = selectedTable.orders[0].orderId; // Giả sử lấy orderId đầu tiên
-      if (orderId) {
-        handlePrintBill(orderId);
-      }
-    }
+    paidOrderIds.forEach((orderId) => handlePrintBill(orderId));
     setIsPrintModalOpen(false);
   };
 
@@ -2117,7 +2074,11 @@ const TableManagementStaff = () => {
             </button>
             <button
               className="!bg-brand hover:bg-brand-hover text-white px-6 py-2 rounded-lg"
-              onClick={handlePrintReceipt}
+              onClick={() => {
+                setPaidOrderIds((selectedTable?.orders || []).map((order) => order.orderId));
+                setIsBillModalOpen(false);
+                setIsPrintModalOpen(true);
+              }}
             >
               In hóa đơn
             </button>

@@ -9,6 +9,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { isOffTable } from "../../../utils/reservation";
 import MenuBar from "../../../components/layout/MenuBar.jsx";
 import axios from "axios";
+import { cashAmountDue, settleTableCash, tableCashOrders } from "../../../services/paymentAPI";
 import { FaTrash } from "react-icons/fa";
 import ManualOrderModal from "../../../components/order/ManualOrderModal";
 import ReservationManager from "../../../components/reservation/ReservationManager";
@@ -28,6 +29,8 @@ const TableManagementAdmin = () => {
   const [selectedTable, setSelectedTable] = useState(null);
   const [isDishModalOpen, setIsDishModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentOrders, setPaymentOrders] = useState([]);
+  const [isPaying, setIsPaying] = useState(false);
   const [isEmptyTableModalOpen, setIsEmptyTableModalOpen] = useState(false);
   const [isBillModalOpen, setIsBillModalOpen] = useState(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
@@ -426,6 +429,7 @@ const TableManagementAdmin = () => {
             tableNumber
             status
             totalAmount
+            discount
             paymentStatus
             items {
               dishId
@@ -1112,56 +1116,27 @@ const TableManagementAdmin = () => {
   const handleOpenPaymentModal = async (e, table) => {
     e.stopPropagation();
     setSelectedTable(table);
+    setPaymentOrders([]);
     setIsPaymentModalOpen(true);
-    await fetchUnpaidOrdersByTable(table.id);
+    setPaymentOrders(tableCashOrders(await fetchUnpaidOrdersByTable(table.id)));
   };
 
   const handleConfirmPayment = async () => {
-    if (!selectedTable) return;
+    if (isPaying || !selectedTable || paymentOrders.length === 0) return;
+    setIsPaying(true);
+    setOrderError(null);
+    const orderIds = paymentOrders.map((order) => order.orderId);
     try {
-      setLoading(true);
-      const tableOrders =
-        selectedTable.orders ||
-        ordersByTable[selectedTable.id.toString()] ||
-        [];
-      const unpaidOrders = tableOrders.filter(
-        (o) => o.paymentStatus?.toUpperCase() !== "PAID",
-      );
-
-      // 1. Cập nhật trạng thái thanh toán cho các đơn hàng chưa thanh toán
-      for (const order of unpaidOrders) {
-        try {
-          await API.post(`/api/payment/payment/cash/${order.orderId}`);
-        } catch (e) {
-          console.warn("Lỗi cập nhật thanh toán đơn:", order.orderId, e);
-        }
-      }
-
-      // 2. Chuyển trạng thái bàn sang AVAILABLE
-      await API.put(`/api/admin/tables/${selectedTable.id}`, {
-        capacity: selectedTable.capacity,
-        status: "AVAILABLE",
-        location: selectedTable.location,
-        qrCode: selectedTable.qrCode,
-      });
-
-      // 3. Tự động tải hóa đơn PDF của các đơn vừa thanh toán
-      for (const order of unpaidOrders) {
-        handlePrintBill(order.orderId);
-      }
-
+      await settleTableCash(selectedTable.id, orderIds);
       setIsPaymentModalOpen(false);
-      setActionSuccessText(
-        `Đã xác nhận thanh toán và lưu hóa đơn cho Bàn ${selectedTable.id}.`,
-      );
+      setActionSuccessText(`Đã xác nhận thanh toán cho Bàn ${selectedTable.id}.`);
       setIsSuccessModalOpen(true);
+      orderIds.forEach((orderId) => handlePrintBill(orderId));
       await fetchTables();
-      await fetchOrders();
     } catch (err) {
-      console.error("Error confirming payment:", err);
-      setOrderError("Không thể xác nhận thanh toán. Vui lòng thử lại.");
+      setOrderError(err.response?.data?.message || "Không thể xác nhận thanh toán. Vui lòng thử lại.");
     } finally {
-      setLoading(false);
+      setIsPaying(false);
     }
   };
 
@@ -2018,10 +1993,9 @@ const TableManagementAdmin = () => {
 
                               <button
                                 type="button"
-                                onClick={() => {
-                                  handlePrintBill(order.orderId);
+                                onClick={(event) => {
                                   setIsDishModalOpen(false);
-                                  setIsPaymentModalOpen(true);
+                                  handleOpenPaymentModal(event, selectedTable);
                                 }}
                                 className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 text-white text-xs font-bold shadow-xs cursor-pointer transition-all duration-150 hover:scale-102 active:scale-98 tracking-wide"
                                 title="Thanh toán và in hóa đơn cho bàn này"
@@ -2252,8 +2226,7 @@ const TableManagementAdmin = () => {
               </p>
             )}
             <div className="space-y-2 mb-5 max-h-56 overflow-y-auto text-xs">
-              {(ordersByTable[selectedTable.id.toString()] || [])
-                .filter((o) => o.paymentStatus?.toUpperCase() !== "PAID")
+              {paymentOrders
                 .map((order) => (
                   <div
                     key={order.orderId}
@@ -2261,7 +2234,7 @@ const TableManagementAdmin = () => {
                   >
                     <span>Đơn #{order.orderId}</span>
                     <span className="font-semibold text-[#C85319]">
-                      {formatVND(order.totalAmount)}
+                      {formatVND(cashAmountDue(order))}
                     </span>
                   </div>
                 ))}
@@ -2270,26 +2243,15 @@ const TableManagementAdmin = () => {
               <button
                 type="button"
                 onClick={() => setIsPaymentModalOpen(false)}
+                disabled={isPaying}
                 className="px-5 py-2.5 rounded-xl border border-[#EED8B4] bg-white text-xs font-semibold text-[#5C4A3C] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
               >
                 Hủy
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  const tableOrders =
-                    selectedTable.orders ||
-                    ordersByTable[selectedTable.id.toString()] ||
-                    [];
-                  const unpaid = tableOrders.filter(
-                    (o) => o.paymentStatus?.toUpperCase() !== "PAID",
-                  );
-                  if (unpaid.length > 0) {
-                    unpaid.forEach((o) => handlePrintBill(o.orderId));
-                  } else if (tableOrders.length > 0) {
-                    handlePrintBill(tableOrders[0].orderId);
-                  }
-                }}
+                onClick={() => paymentOrders.forEach((order) => handlePrintBill(order.orderId))}
+                disabled={isPaying || orderLoading || paymentOrders.length === 0}
                 className="px-5 py-2.5 rounded-xl border border-[#EBD4B0] bg-white hover:bg-[#FFF9F2] text-[#5C4A3C] hover:text-[#C2410C] text-xs font-bold shadow-2xs cursor-pointer transition-all tracking-wide inline-flex items-center gap-2"
                 title="Tải hóa đơn PDF của bàn này"
               >
@@ -2310,7 +2272,7 @@ const TableManagementAdmin = () => {
               </button>
               <button
                 type="button"
-                disabled={loading}
+                disabled={isPaying || orderLoading || paymentOrders.length === 0}
                 onClick={handleConfirmPayment}
                 className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#C2410C] hover:opacity-95 text-white border border-[#C2410C] text-xs font-bold disabled:cursor-not-allowed disabled:opacity-60 shadow-xs cursor-pointer tracking-wide inline-flex items-center gap-2"
               >

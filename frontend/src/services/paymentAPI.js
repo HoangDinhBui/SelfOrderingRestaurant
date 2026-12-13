@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import { BACKEND_URL } from "../config";
+import { isOffTable } from "../utils/reservation";
 const API_BASE_URL =
   BACKEND_URL;
 
@@ -34,6 +35,20 @@ const handleApiError = (error) => {
     console.error("API Error:", error.message);
     return { success: false, message: error.message };
   }
+};
+
+export const tableCashOrders = (orders = []) =>
+  orders.filter(
+    (order) =>
+      order.paymentStatus?.toUpperCase() === "UNPAID" &&
+      !isOffTable(order)
+  );
+
+export const cashAmountDue = (order) =>
+  Math.max(0, (Number(order.totalAmount) || 0) - (Number(order.discount) || 0));
+
+export const settleTableCash = async (tableNumber, orderIds) => {
+  await paymentAPI.post(`/api/payment/tables/${tableNumber}/cash`, orderIds);
 };
 
 export const confirmPayment = async (orderId) => {

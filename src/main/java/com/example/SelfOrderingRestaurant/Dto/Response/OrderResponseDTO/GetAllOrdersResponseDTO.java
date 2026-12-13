@@ -20,8 +20,17 @@ public class GetAllOrdersResponseDTO {
     private int tableNumber;
     private String status;
     private BigDecimal totalAmount;
+    private BigDecimal discount;
     private String paymentStatus;
     private List<OrderItemDTO> items;
     private LocalDateTime reservationTime;
     private LocalDateTime orderDate;
+
+    public GetAllOrdersResponseDTO(Integer orderId, String customerName, int tableNumber,
+                                 String status, BigDecimal totalAmount, String paymentStatus,
+                                 List<OrderItemDTO> items, LocalDateTime reservationTime,
+                                 LocalDateTime orderDate) {
+        this(orderId, customerName, tableNumber, status, totalAmount, null, paymentStatus,
+                items, reservationTime, orderDate);
+    }
 }

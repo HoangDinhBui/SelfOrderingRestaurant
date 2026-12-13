@@ -507,10 +507,11 @@ public class OrderService implements IOrderService {
 
                         return new GetAllOrdersResponseDTO(
                                 order.getOrderId(),
-                                order.getCustomer().getFullname(),
+                                order.getCustomer() == null ? null : order.getCustomer().getFullname(),
                                 order.getTables().getTableNumber(),
                                 order.getStatus().name(),
                                 order.getTotalAmount(),
+                                order.getDiscount(),
                                 order.getPaymentStatus().name(),
                                 items,
                                 order.getReservationTime(),
