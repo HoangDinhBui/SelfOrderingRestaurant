@@ -43,8 +43,8 @@ test.describe("Nhân viên - Đăng nhập, Chấm công & Vận hành (SR_010 -
 
     await runStep("Mở /table-management_staff kiểm tra sơ đồ bàn", async () => {
       await page.goto("/table-management_staff");
-      await expect(page.getByText(/Bàn 1|Table 1/i).first()).toBeVisible();
-      await expect(page.getByText(/Bàn 5|Table 5/i).first()).toBeVisible();
+      await expect(page.getByText("Bàn 01", { exact: true })).toBeVisible();
+      await expect(page.getByText("Bàn 05", { exact: true })).toBeVisible();
     });
 
     await runStep("Mở /dish-management_staff kiểm tra bếp chỉ nhận đơn tại quán, ẩn SCHEDULED", async () => {
