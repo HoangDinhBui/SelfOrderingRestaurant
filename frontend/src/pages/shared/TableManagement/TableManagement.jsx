@@ -9,6 +9,7 @@ import { useLocation } from "react-router-dom";
 import { isOffTable } from "../../../utils/reservation";
 import MenuBar from "../../../components/layout/MenuBar.jsx";
 import axios from "axios";
+import { toast } from "react-toastify";
 import { cashAmountDue, settleTableCash, tableCashOrders } from "../../../services/paymentAPI";
 import { FaTrash } from "react-icons/fa";
 import ManualOrderModal from "../../../components/order/ManualOrderModal";
@@ -45,6 +46,7 @@ const TableManagement = ({ canManageTables = false }) => {
   const [errorMessage, setErrorMessage] = useState("");
   const [editTableData, setEditTableData] = useState([]);
   const [tables, setTables] = useState([]);
+  const [updatingItemKey, setUpdatingItemKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isManualOrderModalOpen, setIsManualOrderModalOpen] = useState(false);
   const [error, setError] = useState(null);
@@ -594,62 +596,132 @@ const TableManagement = ({ canManageTables = false }) => {
     ].includes(normalized);
   };
 
-  // Tăng giảm số lượng món tính toán trực tiếp trên giao diện (phép tính thông thường, chưa cần gọi API)
-  const handleUpdateDishQuantity = (orderId, dishId, item, newQuantity) => {
+  const syncOrderFromServer = (updatedOrder) => {
     if (
-      newQuantity < 1 ||
-      !isDishPending(item.status || item.itemStatus || item.cookingStatus)
-    )
+      !updatedOrder ||
+      updatedOrder.orderId === undefined ||
+      updatedOrder.orderId === null
+    ) {
       return;
-    setOrderError(null);
-    setOrders((prevOrders) =>
-      prevOrders.map((ord) => {
-        if (ord.orderId !== orderId) return ord;
-        const updatedItems = (ord.items || []).map((it) => {
-          const itId = it.dishId || it.id;
-          const targetId = dishId || item.dishId || item.id;
-          if (itId === targetId && it.dishName === item.dishName) {
-            return { ...it, quantity: newQuantity };
-          }
-          return it;
-        });
-        const newTotal = updatedItems.reduce(
-          (sum, it) =>
-            sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
-          0,
-        );
-        return { ...ord, items: updatedItems, totalAmount: newTotal };
-      }),
+    }
+    const targetOrderId = Number(updatedOrder.orderId);
+    const mergeOrder = (ord) => {
+      if (Number(ord.orderId) !== targetOrderId) return ord;
+      return {
+        ...ord,
+        status: updatedOrder.status ?? ord.status,
+        paymentStatus: updatedOrder.paymentStatus ?? ord.paymentStatus,
+        totalAmount:
+          updatedOrder.totalAmount !== undefined
+            ? Number(updatedOrder.totalAmount)
+            : ord.totalAmount,
+        items: Array.isArray(updatedOrder.items)
+          ? updatedOrder.items
+          : ord.items,
+      };
+    };
+
+    setOrders((prevOrders) => prevOrders.map(mergeOrder));
+    setSelectedTable((prev) =>
+      prev && Array.isArray(prev.orders)
+        ? { ...prev, orders: prev.orders.map(mergeOrder) }
+        : prev,
     );
   };
 
-  // Hủy món ăn cập nhật trực tiếp trên giao diện
-  const handleCancelDishItem = (orderId, dishId, item) => {
-    if (!isDishPending(item.status || item.itemStatus || item.cookingStatus))
+  // Tăng giảm số lượng món qua API (chỉ cho phép khi bếp chưa bắt đầu làm - PENDING)
+  const handleUpdateDishQuantity = async (orderId, dishId, item, newQuantity) => {
+    const targetDishId = dishId || item.dishId || item.id;
+    if (
+      !orderId ||
+      !targetDishId ||
+      newQuantity < 1 ||
+      !isDishPending(item.status || item.itemStatus || item.cookingStatus)
+    ) {
       return;
+    }
+
+    const itemKey = `${orderId}-${targetDishId}`;
+    if (updatingItemKey === itemKey) return;
+
+    setOrderError(null);
+    setUpdatingItemKey(itemKey);
+
+    try {
+      const response = await API.put(
+        `/api/orders/${orderId}/items/${targetDishId}`,
+        { quantity: newQuantity },
+      );
+      syncOrderFromServer(response.data);
+      toast.success(`Đã cập nhật số lượng "${item.dishName}" thành ${newQuantity}`);
+    } catch (err) {
+      const serverMsg =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        (typeof err.response?.data === "string" ? err.response.data : null);
+      const displayMsg =
+        serverMsg ||
+        "Không thể cập nhật số lượng món. Món có thể đã được bếp bắt đầu làm.";
+      setOrderError(displayMsg);
+      toast.error(displayMsg);
+      await fetchOrders();
+    } finally {
+      setUpdatingItemKey(null);
+    }
+  };
+
+  // Hủy món ăn qua API (chỉ cho phép khi bếp chưa bắt đầu làm - PENDING)
+  const handleCancelDishItem = async (orderId, dishId, item) => {
+    const targetDishId = dishId || item.dishId || item.id;
+    if (
+      !orderId ||
+      !targetDishId ||
+      !isDishPending(item.status || item.itemStatus || item.cookingStatus)
+    ) {
+      return;
+    }
     if (
       !window.confirm(
         `Xác nhận hủy món "${item.dishName}" khỏi đơn #${orderId}?`,
       )
-    )
+    ) {
       return;
+    }
+
+    const itemKey = `${orderId}-${targetDishId}`;
+    if (updatingItemKey === itemKey) return;
+
     setOrderError(null);
-    setOrders((prevOrders) =>
-      prevOrders.map((ord) => {
-        if (ord.orderId !== orderId) return ord;
-        const updatedItems = (ord.items || []).filter((it) => {
-          const itId = it.dishId || it.id;
-          const targetId = dishId || item.dishId || item.id;
-          return !(itId === targetId && it.dishName === item.dishName);
-        });
-        const newTotal = updatedItems.reduce(
-          (sum, it) =>
-            sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
-          0,
-        );
-        return { ...ord, items: updatedItems, totalAmount: newTotal };
-      }),
-    );
+    setUpdatingItemKey(itemKey);
+
+    try {
+      const response = await API.delete(
+        `/api/orders/${orderId}/items/${targetDishId}`,
+      );
+      const updatedOrder = response.data;
+      syncOrderFromServer(updatedOrder);
+      toast.success(`Đã hủy món "${item.dishName}" khỏi đơn #${orderId}`);
+
+      const hasRemainingActive = (updatedOrder?.items || []).some(
+        (it) => (it.status || "").toUpperCase() !== "CANCELLED",
+      );
+      if (!hasRemainingActive) {
+        await fetchTables();
+      }
+    } catch (err) {
+      const serverMsg =
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        (typeof err.response?.data === "string" ? err.response.data : null);
+      const displayMsg =
+        serverMsg ||
+        "Không thể hủy món. Món có thể đã được bếp bắt đầu làm hoặc hoàn thành.";
+      setOrderError(displayMsg);
+      toast.error(displayMsg);
+      await fetchOrders();
+    } finally {
+      setUpdatingItemKey(null);
+    }
   };
 
   useEffect(() => {
@@ -2054,6 +2126,8 @@ const TableManagement = ({ canManageTables = false }) => {
                                   );
                                   const qty = Number(item.quantity) || 1;
                                   const unitPrice = Number(item.price) || 0;
+                                  const itemKey = `${order.orderId}-${item.dishId || item.id}`;
+                                  const isItemBusy = updatingItemKey === itemKey;
 
                                   return (
                                     <tr
@@ -2071,7 +2145,7 @@ const TableManagement = ({ canManageTables = false }) => {
                                           <div className="inline-flex items-center gap-1.5 bg-[#FAF7F2] border border-[#EBD4B0] rounded-lg px-1.5 py-1">
                                             <button
                                               type="button"
-                                              disabled={qty <= 1}
+                                              disabled={qty <= 1 || isItemBusy}
                                               onClick={() =>
                                                 handleUpdateDishQuantity(
                                                   order.orderId,
@@ -2090,6 +2164,7 @@ const TableManagement = ({ canManageTables = false }) => {
                                             </span>
                                             <button
                                               type="button"
+                                              disabled={isItemBusy}
                                               onClick={() =>
                                                 handleUpdateDishQuantity(
                                                   order.orderId,
@@ -2098,7 +2173,7 @@ const TableManagement = ({ canManageTables = false }) => {
                                                   qty + 1,
                                                 )
                                               }
-                                              className="w-5 h-5 rounded bg-white border border-[#E5D3B3] text-[#4A3B2C] font-bold hover:bg-[#EA580C] hover:text-white transition-colors cursor-pointer"
+                                              className="w-5 h-5 rounded bg-white border border-[#E5D3B3] text-[#4A3B2C] font-bold hover:bg-[#EA580C] hover:text-white disabled:opacity-40 transition-colors cursor-pointer"
                                               title="Tăng số lượng"
                                             >
                                               +
@@ -2148,6 +2223,7 @@ const TableManagement = ({ canManageTables = false }) => {
                                         {canEdit ? (
                                           <button
                                             type="button"
+                                            disabled={isItemBusy}
                                             onClick={() =>
                                               handleCancelDishItem(
                                                 order.orderId,
@@ -2155,9 +2231,9 @@ const TableManagement = ({ canManageTables = false }) => {
                                                 item,
                                               )
                                             }
-                                            className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] hover:bg-[#DC2626] text-[#DC2626] hover:text-white border border-[#FECACA] text-[11px] font-bold transition-colors cursor-pointer shadow-2xs"
+                                            className="px-2.5 py-1 rounded-lg bg-[#FEF2F2] hover:bg-[#DC2626] text-[#DC2626] hover:text-white border border-[#FECACA] text-[11px] font-bold disabled:opacity-40 transition-colors cursor-pointer shadow-2xs"
                                           >
-                                            Hủy món
+                                            {isItemBusy ? "Đang xử lý..." : "Hủy món"}
                                           </button>
                                         ) : (
                                           <span className="text-[11px] font-medium text-[#9C8A79] bg-[#FAF6F0] px-2 py-0.5 rounded border border-[#EDE0D2]">
