@@ -164,6 +164,48 @@ class OrderServiceUnitTest {
     }
 
     @Test
+    void createOrder_createsNewPendingOrderWhenSameDishAlreadyCompletedOrProcessing() {
+        DinningTable t5 = table(5, TableStatus.OCCUPIED);
+        Dish pho = dish(1, "Phở", 50000);
+        when(staffShiftRepository.findStaffOnCurrentShift(any(), any())).thenReturn(List.of(new Staff()));
+        when(dinningTableRepository.findById(5)).thenReturn(Optional.of(t5));
+        when(dishRepository.existsById(1)).thenReturn(true);
+        when(dishRepository.findById(1)).thenReturn(Optional.of(pho));
+        when(customerRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        Order completedOrder = new Order();
+        completedOrder.setOrderId(100);
+        completedOrder.setTables(t5);
+        completedOrder.setPaymentStatus(PaymentStatus.UNPAID);
+        completedOrder.setStatus(OrderStatus.COMPLETED);
+
+        OrderItem completedItem = new OrderItem();
+        completedItem.setId(new OrderItemKey(100, 1));
+        completedItem.setDish(pho);
+        completedItem.setUnitPrice(BigDecimal.valueOf(50000));
+        completedItem.setQuantity(2);
+        completedItem.setStatus(OrderItemStatus.COMPLETED);
+
+        when(orderRepository.findServingUnpaidOrdersOnTable(5)).thenReturn(List.of(completedOrder));
+        when(orderItemRepository.findByOrderOrderId(100)).thenReturn(List.of(completedItem));
+        when(orderRepository.save(any())).thenAnswer(inv -> {
+            Order o = inv.getArgument(0);
+            if (o.getOrderId() == null) o.setOrderId(101);
+            return o;
+        });
+
+        OrderRequestDTO reorder = new OrderRequestDTO();
+        reorder.setTableId(5);
+        reorder.setItems(List.of(itemReq(1, 3, "Gọi thêm 3 tô")));
+
+        Integer newOrderId = orderService.createOrder(reorder);
+
+        assertThat(newOrderId).isEqualTo(101);
+        assertThat(completedItem.getQuantity()).isEqualTo(2);
+        assertThat(completedItem.getStatus()).isEqualTo(OrderItemStatus.COMPLETED);
+    }
+
+    @Test
     void validationErrors_areCollectedCleanly() {
         when(staffShiftRepository.findStaffOnCurrentShift(any(), any())).thenReturn(List.of(new Staff()));
         OrderRequestDTO bad = new OrderRequestDTO();

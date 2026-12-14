@@ -95,13 +95,20 @@ public class OrderService implements IOrderService {
         DinningTable dinningTable = dinningTableRepository.findById(request.getTableId())
                 .orElseThrow(() -> new ResourceNotFoundException("Table not found with ID: " + request.getTableId()));
 
-        // Merge into the order being served at this table; pending reservations are never merged into
+        // Merge into an existing serving unpaid order only if no requested dish conflicts
+        // with an item already PROCESSING, COMPLETED, or CANCELLED.
         if (TableStatus.OCCUPIED.equals(dinningTable.getTableStatus())) {
             List<Order> existingOrders = orderRepository.findServingUnpaidOrdersOnTable(dinningTable.getTableNumber());
-            if (!existingOrders.isEmpty()) {
-                Integer orderId = existingOrders.get(0).getOrderId();
-                log.info("Found existing unpaid order with ID: {} for table {}, redirecting to updateOrder", orderId, dinningTable.getTableNumber());
+            Optional<Order> mergeTarget = existingOrders.stream()
+                    .filter(existing -> canMergeItemsIntoOrder(existing, request.getItems()))
+                    .findFirst();
+            if (mergeTarget.isPresent()) {
+                Integer orderId = mergeTarget.get().getOrderId();
+                log.info("Found compatible unpaid order with ID: {} for table {}, redirecting to updateOrder", orderId, dinningTable.getTableNumber());
                 return updateOrder(orderId, request);
+            }
+            if (!existingOrders.isEmpty()) {
+                log.info("Existing unpaid orders on table {} contain non-PENDING items for requested dishes; creating new PENDING order", dinningTable.getTableNumber());
             }
         }
 
@@ -115,6 +122,30 @@ public class OrderService implements IOrderService {
         sendOrderNotification(order, dinningTable);
 
         return order.getOrderId();
+    }
+
+    /**
+     * Checks whether all incoming dishes can be safely merged into an existing unpaid order.
+     * Returns false if any requested dish already exists in that order with a non-PENDING status
+     * (e.g. PROCESSING, COMPLETED, or CANCELLED), so newly ordered portions start fresh as PENDING.
+     */
+    private boolean canMergeItemsIntoOrder(Order order, List<OrderItemDTO> incomingItems) {
+        if (incomingItems == null || incomingItems.isEmpty()) {
+            return true;
+        }
+        List<OrderItem> existingItems = orderItemRepository.findByOrderOrderId(order.getOrderId());
+        if (existingItems == null || existingItems.isEmpty()) {
+            return true;
+        }
+        for (OrderItemDTO incoming : incomingItems) {
+            boolean hasNonPendingConflict = existingItems.stream()
+                    .filter(it -> it.getDish() != null && it.getDish().getDishId().equals(incoming.getDishId()))
+                    .anyMatch(it -> it.getStatus() != null && it.getStatus() != OrderItemStatus.PENDING);
+            if (hasNonPendingConflict) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
