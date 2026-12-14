@@ -39,7 +39,7 @@ export default function OrderHistory({ paidOnly = false }) {
   const [dateFilter, setDateFilter] = useState("");
   const [selected, setSelected] = useState(null);
   const [downloadError, setDownloadError] = useState("");
-  const [downloading, setDownloading] = useState(false);
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const tableNumber = tableSearch.trim().replace(/^bàn\s*/i, "");
   const orders = (data?.orders || []).filter((order) =>
@@ -50,31 +50,31 @@ export default function OrderHistory({ paidOnly = false }) {
     (b.orderDate || "").localeCompare(a.orderDate || "") || Number(b.orderId) - Number(a.orderId)
   );
 
-  async function downloadReceipt() {
-    setDownloading(true);
+  async function downloadReceipt(orderId) {
+    setDownloadingId(orderId);
     setDownloadError("");
     try {
-      const response = await fetch(`${BACKEND_URL}/api/receipts/generate/${selected.orderId}`, {
+      const response = await fetch(`${BACKEND_URL}/api/receipts/generate/${orderId}`, {
         headers: authHeaders(),
       });
       if (!response.ok) throw new Error("Không tải được hóa đơn.");
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = `hoa-don-${selected.orderId}.pdf`;
+      link.download = `hoa-don-${orderId}.pdf`;
       link.click();
       URL.revokeObjectURL(url);
     } catch {
       setDownloadError("Không tải được hóa đơn. Vui lòng thử lại.");
     } finally {
-      setDownloading(false);
+      setDownloadingId(null);
     }
   }
 
   return (
     <>
       <MenuBar title="Lịch sử đơn hàng" />
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
+      <main className="w-full px-4 py-8 sm:px-8 lg:px-12">
         <h1 className="mb-5 text-3xl font-bold text-[#39281e]">Lịch sử đơn hàng</h1>
         <section aria-label="Danh sách đơn hàng" className="overflow-hidden rounded-2xl border border-[#ead8c3] bg-white shadow-sm">
           <div className="flex flex-wrap items-end gap-3 border-b border-[#ead8c3] bg-[#fffbf5] p-4">
@@ -106,7 +106,7 @@ export default function OrderHistory({ paidOnly = false }) {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[38rem] text-left text-sm">
                 <thead className="bg-[#fffbf5] text-[#705644]">
-                  <tr>{["Mã đơn", "Bàn", "Ngày đặt", "Thanh toán", "Tổng tiền", "Chi tiết"].map((label) => (
+                  <tr>{["Mã đơn", "Bàn", "Ngày đặt", "Thanh toán", "Tổng tiền", "Thao tác"].map((label) => (
                     <th key={label} scope="col" className="px-4 py-3">{label}</th>
                   ))}</tr>
                 </thead>
@@ -120,8 +120,17 @@ export default function OrderHistory({ paidOnly = false }) {
                         {order.status === "CANCELLED" ? "Đã hủy" : paymentLabels[order.paymentStatus] || "Chưa rõ"}
                       </span></td>
                       <td className="whitespace-nowrap px-4 py-3 font-semibold">{formatVnd(order.totalAmount)}</td>
-                      <td className="px-4 py-3"><button type="button" className="min-h-11 whitespace-nowrap font-semibold text-[#963b1c] hover:underline"
-                        onClick={() => { setSelected(order); setDownloadError(""); }}>Xem phiếu</button></td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-x-4">
+                          <button type="button" className="min-h-11 whitespace-nowrap font-semibold text-[#963b1c] hover:underline"
+                            onClick={() => { setSelected(order); setDownloadError(""); }}>Xem phiếu</button>
+                          <button type="button" disabled={downloadingId !== null}
+                            onClick={() => downloadReceipt(order.orderId)}
+                            className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap font-semibold text-[#963b1c] hover:underline disabled:opacity-60">
+                            <FiDownload aria-hidden="true" /> {downloadingId === order.orderId ? "Đang tải…" : "Tải hóa đơn"}
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -129,6 +138,7 @@ export default function OrderHistory({ paidOnly = false }) {
             </div>
           )}
         </section>
+        {downloadError && !selected && <p role="alert" className="mt-3 text-red-800">{downloadError}</p>}
       </main>
       {selected && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
@@ -150,12 +160,10 @@ export default function OrderHistory({ paidOnly = false }) {
             {downloadError && <p role="alert" className="mt-3 text-red-800">{downloadError}</p>}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setSelected(null)} className="min-h-11 rounded-lg border px-4">Đóng</button>
-              {selected.paymentStatus === "PAID" && (
-                <button type="button" disabled={downloading} onClick={downloadReceipt}
-                  className="flex min-h-11 items-center gap-2 rounded-lg bg-[#963b1c] px-4 font-semibold text-white disabled:opacity-60">
-                  <FiDownload aria-hidden="true" /> {downloading ? "Đang tải hóa đơn…" : "Tải hóa đơn"}
-                </button>
-              )}
+              <button type="button" disabled={downloadingId !== null} onClick={() => downloadReceipt(selected.orderId)}
+                className="flex min-h-11 items-center gap-2 rounded-lg bg-[#963b1c] px-4 font-semibold text-white disabled:opacity-60">
+                <FiDownload aria-hidden="true" /> {downloadingId === selected.orderId ? "Đang tải hóa đơn…" : "Tải hóa đơn"}
+              </button>
             </div>
           </section>
         </div>

@@ -85,9 +85,21 @@ public class DinningTableService implements IDinningTableService {
     }
 
     @Transactional
+    public void deleteTable(Integer tableNumber) {
+        DinningTable table = dinningTableRepository.findByIdForUpdate(tableNumber)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bàn " + tableNumber));
+        if (!orderRepository.findByTableNumber(tableNumber).isEmpty()) {
+            throw new IllegalStateException("Bàn đã có đơn hàng hoặc lịch hẹn.");
+        }
+        dinningTableRepository.delete(table);
+        dinningTableRepository.flush();
+    }
+
+    @Transactional
     @Override
     public List<DinningTableResponseDTO> getAllTables() {
         return dinningTableRepository.findAll().stream()
+                .sorted(Comparator.comparing(DinningTable::getTableNumber))
                 .map(table -> {
                     List<Order> allOrders = orderRepository.findByTableNumber(table.getTableNumber());
                     // Lịch hẹn chưa nhận khách và đơn đã hủy (kể cả lịch hẹn bị từ chối) không chiếm bàn

@@ -260,7 +260,7 @@ const Menu = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-cream">
-        <div className="max-w-md mx-auto px-4 pt-16 space-y-3">
+        <div className="grid w-full gap-3 px-4 pt-16 sm:grid-cols-2 sm:px-8 lg:grid-cols-3 lg:px-12 2xl:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="flex gap-3 rounded-2xl bg-card border border-line p-3 animate-pulse">
               <div className="w-20 h-20 rounded-xl bg-line/70" />
@@ -296,7 +296,7 @@ const Menu = () => {
   return (
     <div className="min-h-screen bg-cream">
       <header className="bg-card/95 backdrop-blur border-b border-line sticky top-0 z-20">
-        <div className="max-w-md mx-auto flex items-center justify-between px-2 h-14">
+        <div className="flex h-14 w-full items-center justify-between px-2 sm:px-8 lg:px-12">
           <button
             onClick={() => navigate(`/table/${tableNumber}`)}
             aria-label="Quay lại"
@@ -325,7 +325,7 @@ const Menu = () => {
         </div>
       </header>
 
-      <div className="max-w-md mx-auto px-4 py-4 pb-10">
+      <div className="w-full px-4 py-4 pb-10 sm:px-8 lg:px-12">
         <div className="mb-4 flex gap-2">
           <div className="relative flex-1 min-w-0">
             <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true" />
@@ -377,10 +377,10 @@ const Menu = () => {
           })}
         </div>
 
-        <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {filteredItems.length > 0 ? (
             filteredItems.map((item) => (
-              <article key={item.dishId} className="bg-card border border-line rounded-2xl shadow-sm p-3">
+              <article key={item.dishId} className="flex flex-col justify-between rounded-2xl border border-line bg-card p-3 shadow-sm">
                 <div className="flex w-full gap-3">
                   <button
                     type="button"
@@ -451,7 +451,7 @@ const Menu = () => {
               </article>
             ))
           ) : (
-            <div className="text-center py-12">
+            <div className="col-span-full py-12 text-center">
               <i className="fa-solid fa-bowl-food text-3xl text-line" aria-hidden="true" />
               <p className="mt-3 text-ink-muted text-sm">Không có món nào phù hợp.</p>
             </div>

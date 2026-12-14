@@ -154,8 +154,8 @@ test.describe("Quản trị mở rộng - Bao phủ 100% route & thao tác CRUD 
       await page.goto("/evaluate_admin");
       await page.getByPlaceholder("Tìm theo tên khách hàng...").fill("Trần Minh");
       await expect(page.getByText("Trần Minh")).toBeVisible();
-      await page.getByRole("button", { name: /^Check$/ }).click();
-      await expect(page.getByRole("button", { name: /^Checked$/ })).toBeVisible();
+      await page.getByRole("button", { name: "Đánh dấu đã đọc", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Đã đọc", exact: true })).toBeVisible();
     });
 
     await runStep("Mở /admin-information_admin và bấm Xếp ca làm -> /shift-schedule_admin", async () => {

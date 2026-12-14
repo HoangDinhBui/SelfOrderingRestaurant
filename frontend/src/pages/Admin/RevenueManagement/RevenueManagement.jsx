@@ -8,31 +8,10 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import MenuBar from "../../../components/layout/MenuBar";
-import axios from "axios";
+import { authAPI as api } from "../../../axiosConfig";
 import moment from "moment";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-
-import { BACKEND_URL } from "../../../config";
-// Cấu hình Axios
-const API_BASE_URL = BACKEND_URL;
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
-
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("accessToken");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
 
 // Dropdown Component
 const Dropdown = ({
@@ -87,6 +66,10 @@ const RevenueManagementAdmin = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [employeeData, setEmployeeData] = useState([]);
+  const [employeeLoading, setEmployeeLoading] = useState(true);
+  const [employeeError, setEmployeeError] = useState("");
+  const [employeeMonth, setEmployeeMonth] = useState(() => new Date());
+  const [employeeAttempt, setEmployeeAttempt] = useState(0);
   const [dishData, setDishData] = useState([]);
   const [displayMode, setDisplayMode] = useState("Revenue");
 
@@ -186,8 +169,8 @@ const RevenueManagementAdmin = () => {
       setError("Trang này chỉ dành cho quản trị viên.");
       return;
     }
-    fetchRevenueData();
-  }, [viewMode]);
+    if (displayMode === "Revenue") fetchRevenueData();
+  }, [viewMode, displayMode]);
 
   // Handle Apply button click
   const handleApplyFilter = () => {
@@ -415,62 +398,32 @@ const RevenueManagementAdmin = () => {
     { label: "Yearly", value: "yearly" },
   ];
 
-  // Add this function inside RevenueManagementAdmin component
-  const fetchEmployeeData = async (retry = true) => {
-    setLoading(true);
-    setError(null);
-    setAnimationComplete(false);
-    try {
-      const year = moment(selectedMonth).year();
-      const month = moment(selectedMonth).month() + 1;
-      const response = await api.get("/api/admin/staff/sorted-by-salary", {
-        params: { year, month },
-      });
-
-      setEmployeeData(
-        response.data.map((item, index) => ({
-          id: item.staffId,
-          name: item.fullname,
-          salary: Number(item.salary),
-          hoursWorked: item.totalWorkingHours || 0,
-        }))
-      );
-    } catch (err) {
-      console.error("Error fetching employee data:", {
-        url: err.config?.url,
-        status: err.response?.status,
-        message: err.message,
-        data: err.response?.data,
-      });
-
-      if (err.response?.status === 500 && retry) {
-        console.warn("Retrying API after 500 error...");
-        return fetchEmployeeData(false); // Retry once
-      }
-
-      let errorMessage = "Không tải được dữ liệu nhân viên. Vui lòng thử lại.";
-      if (err.response?.status === 401) {
-        errorMessage = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-      } else if (err.response?.status === 403) {
-        errorMessage =
-          "Bạn không có quyền. Vui lòng đăng nhập bằng tài khoản quản trị.";
-      } else if (err.response?.status === 500) {
-        errorMessage =
-          "Lỗi máy chủ khi tải dữ liệu nhân viên. Vui lòng thử lại sau.";
-      }
-
-      setError(errorMessage);
-    } finally {
-      setLoading(false);
-      setTimeout(() => setAnimationComplete(true), 1000);
-    }
-  };
-
-  // Update the Employees button click handler
-  const handleEmployeeButtonClick = () => {
-    setDisplayMode("Employee");
-    fetchEmployeeData();
-  };
+  useEffect(() => {
+    if (displayMode !== "Employee") return;
+    const controller = new AbortController();
+    setEmployeeLoading(true);
+    setEmployeeError("");
+    api.get("/api/admin/staff/sorted-by-salary", {
+      signal: controller.signal,
+      params: {
+        year: employeeMonth.getFullYear(),
+        month: employeeMonth.getMonth() + 1,
+      },
+    }).then(({ data }) => {
+      if (controller.signal.aborted) return;
+      setEmployeeData(data.map((item) => ({
+        id: item.staff_id ?? item.staffId,
+        name: item.fullname || "Chưa cập nhật tên",
+        salary: Number(item.salary ?? 0),
+        hoursWorked: Number(item.totalWorkingHours ?? item.totalHours ?? 0),
+      })));
+    }).catch(() => {
+      if (!controller.signal.aborted) setEmployeeError("Không tải được dữ liệu nhân viên.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setEmployeeLoading(false);
+    });
+    return () => controller.abort();
+  }, [displayMode, employeeMonth, employeeAttempt]);
 
   return (
     <div className="min-h-screen w-full bg-cream flex flex-col">
@@ -497,7 +450,7 @@ const RevenueManagementAdmin = () => {
                   Doanh thu
                 </button>
                 <button
-                  onClick={handleEmployeeButtonClick}
+                  onClick={() => setDisplayMode("Employee")}
                   className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all duration-200 ${
                     displayMode === "Employee"
                       ? "bg-gradient-to-r from-brand to-brand-hover text-white"
@@ -507,6 +460,17 @@ const RevenueManagementAdmin = () => {
                   Nhân viên
                 </button>
               </div>
+
+              {displayMode === "Employee" && (
+                <DatePicker
+                  selected={employeeMonth}
+                  onChange={(date) => { if (date) setEmployeeMonth(date); }}
+                  dateFormat="MM/yyyy"
+                  showMonthYearPicker
+                  ariaLabel="Chọn tháng thống kê nhân viên"
+                  className="w-28 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
+                />
+              )}
 
               {/* Filter và Export chỉ hiển thị khi ở mode Doanh Thu */}
               {displayMode === "Revenue" && (
@@ -651,8 +615,14 @@ const RevenueManagementAdmin = () => {
           </div>
 
           {/* Thông báo trạng thái */}
-          {loading && <div className="text-center p-4">Đang tải...</div>}
-          {error && <div className="text-center p-4 text-red-500">{error}</div>}
+          {displayMode !== "Employee" && loading && <div className="text-center p-4">Đang tải...</div>}
+          {displayMode !== "Employee" && error && <div className="text-center p-4 text-red-500">{error}</div>}
+          {displayMode === "Employee" && employeeLoading && <p role="status" className="p-4 text-center">Đang tải dữ liệu nhân viên…</p>}
+          {displayMode === "Employee" && employeeError && (
+            <p role="alert" className="p-4 text-center text-red-700">
+              {employeeError} <button type="button" className="underline" onClick={() => setEmployeeAttempt((attempt) => attempt + 1)}>Thử lại</button>
+            </p>
+          )}
 
           {/* Section Doanh Thu */}
           {displayMode === "Revenue" && !loading && !error && (
@@ -731,7 +701,7 @@ const RevenueManagementAdmin = () => {
           )}
 
           {/* Section Thống Kê Nhân Viên */}
-          {displayMode === "Employee" && !loading && !error && (
+          {displayMode === "Employee" && !employeeLoading && !employeeError && (
             <>
               {employeeData.length === 0 ? (
                 <div className="text-center p-4">
@@ -775,7 +745,7 @@ const RevenueManagementAdmin = () => {
                               {item.salary.toLocaleString("vi-VN")} VND
                             </td>
                             <td className="py-3 px-4 text-gray-700">
-                              {Number(item.hoursWorked).toFixed(1)} Hour
+                              {item.hoursWorked.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giờ
                             </td>
                           </tr>
                         ))}

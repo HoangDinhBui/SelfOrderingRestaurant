@@ -116,7 +116,7 @@ export default function MenuManagementAdmin() {
   return (
     <>
       <MenuBar title="Quản lý thực đơn" />
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+      <main className="w-full px-4 py-8 sm:px-8 lg:px-12">
         <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-bold text-[#39281e]">Thực đơn</h1>
           <button type="button" disabled={loading || Boolean(loadError)} className={primaryButton}
@@ -139,7 +139,7 @@ export default function MenuManagementAdmin() {
         </div>
         {loading && <p role="status">Đang tải thực đơn…</p>}
         {!loading && !loadError && visibleDishes.length === 0 && <p>Không tìm thấy món phù hợp.</p>}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {visibleDishes.map((dish) => (
             <article key={dish.dishId} className="flex flex-col overflow-hidden rounded-2xl border border-[#ead8c3] bg-white shadow-sm">
               <img src={dish.imageUrl || "/img/placeholder.jpg"} alt="" loading="lazy" className="h-40 w-full bg-[#f7eee2] object-cover" />
@@ -194,7 +194,7 @@ export default function MenuManagementAdmin() {
             </label>
             <label className="text-sm font-semibold">Ảnh món
               <span className="relative mt-1 flex min-h-11 items-center gap-3 rounded-lg border border-[#cdbda9] px-3 focus-within:outline focus-within:outline-[#963b1c]">
-                <input type="file" accept="image/*" onChange={(e) => updateField("image", e.target.files[0] ?? null)} className="sr-only" />
+                <input type="file" aria-label="Ảnh món" accept="image/*" onChange={(e) => updateField("image", e.target.files[0] ?? null)} className="sr-only" />
                 <span className="font-semibold text-[#963b1c]">Chọn ảnh</span>
                 <span className="truncate font-normal text-[#705644]">{editor.image?.name || (editor.id ? "Giữ ảnh hiện tại" : "Chưa chọn ảnh")}</span>
               </span>

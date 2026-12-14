@@ -12,11 +12,15 @@ import java.util.List;
 public interface CustomerFeedbackRepository extends JpaRepository<CustomerFeedback, Integer>{
     boolean existsByOrder_OrderId(Integer orderId);
 
-    @Query("SELECT cf FROM CustomerFeedback cf " +
-            "LEFT JOIN cf.customer c " +
-            "WHERE (:search IS NULL OR LOWER(c.fullname) LIKE LOWER(CONCAT('%', :search, '%'))) " +
-            "AND (:rating IS NULL OR cf.rating = :rating) " +
-            "AND (cast(:startDate as timestamp) IS NULL OR (cf.feedbackDate >= :startDate AND cf.feedbackDate <= :endDate))")
+    @Query("""
+            SELECT cf FROM CustomerFeedback cf
+            LEFT JOIN FETCH cf.customer c
+            WHERE (CAST(:search AS string) IS NULL OR LOWER(c.fullname) LIKE LOWER(CONCAT('%', :search, '%')))
+            AND (CAST(:rating AS integer) IS NULL OR cf.rating = :rating)
+            AND (CAST(:startDate AS timestamp) IS NULL OR cf.feedbackDate >= :startDate)
+            AND (CAST(:endDate AS timestamp) IS NULL OR cf.feedbackDate < :endDate)
+            ORDER BY cf.feedbackDate DESC, cf.feedbackId DESC
+            """)
     List<CustomerFeedback> findFeedbacksWithFilters(
             @Param("search") String search,
             @Param("rating") Integer rating,

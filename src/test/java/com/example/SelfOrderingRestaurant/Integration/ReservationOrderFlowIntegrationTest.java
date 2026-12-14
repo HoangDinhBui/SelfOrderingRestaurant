@@ -107,6 +107,18 @@ public class ReservationOrderFlowIntegrationTest {
         return orderRepository.save(o);
     }
 
+    @Test
+    void deletesUnusedTableButPreservesTableWithReservationHistory() {
+        Order reservation = saveReservation(table902, OrderStatus.CONFIRMED, NOW.plusDays(1));
+
+        dinningTableService.deleteTable(901);
+        assertFalse(tableRepository.existsById(901));
+
+        assertThrows(IllegalStateException.class, () -> dinningTableService.deleteTable(902));
+        assertTrue(tableRepository.existsById(902));
+        assertEquals(902, orderRepository.findById(reservation.getOrderId()).orElseThrow().getTables().getTableNumber());
+    }
+
     private DinningTableResponseDTO tableDto(int number) {
         return dinningTableService.getAllTables().stream()
                 .filter(t -> t.getTable_id() == number).findFirst().orElseThrow();

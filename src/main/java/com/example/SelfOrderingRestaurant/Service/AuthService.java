@@ -472,6 +472,9 @@ public class AuthService {
 
     @Transactional
     public void resetPassword(ResetPasswordRequestDto request) {
+        if (request.getOtp() == null || request.getOtp().startsWith(StaffPasswordService.TOKEN_PREFIX)) {
+            throw new IllegalArgumentException("Mã đặt lại mật khẩu không hợp lệ.");
+        }
         User user = userRepository.findByResetPasswordToken(request.getOtp())
                 .orElseThrow(() -> new RuntimeException("Invalid reset token"));
 

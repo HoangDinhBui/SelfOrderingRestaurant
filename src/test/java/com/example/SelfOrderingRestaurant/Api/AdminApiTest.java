@@ -1,7 +1,6 @@
 package com.example.SelfOrderingRestaurant.Api;
 
 import com.example.SelfOrderingRestaurant.Controller.AdminController;
-import com.example.SelfOrderingRestaurant.Dto.Request.DinningTableRequestDTO.DinningTableRequestDTO;
 import com.example.SelfOrderingRestaurant.Dto.Request.DinningTableRequestDTO.UpdateTableRequestDTO;
 import com.example.SelfOrderingRestaurant.Dto.Response.DinningTableResponseDTO.DinningTableResponseDTO;
 import com.example.SelfOrderingRestaurant.Dto.Response.RevenueResponseDTO.MonthlyRevenueDTO;
@@ -30,7 +29,6 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -81,10 +79,25 @@ class AdminApiTest {
                         .content("{\"tableNumber\":1,\"capacity\":4,\"tableStatus\":\"AVAILABLE\"}"))
                 .andExpect(status().isCreated());
 
-        // Direct checks for duplicate PUT /tables/{id} paths
-        assertThat(controller.updateTable(1, new UpdateTableRequestDTO()).getStatusCode().value()).isEqualTo(200);
-        DinningTableRequestDTO statusReq = new DinningTableRequestDTO(); statusReq.setStatus(TableStatus.OCCUPIED);
-        assertThat(controller.updateTableStatus(1, statusReq).getBody()).contains("updated");
+        mvc.perform(put("/api/admin/tables/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"capacity\":6}"))
+                .andExpect(status().isOk());
+        UpdateTableRequestDTO capacityOnly = new UpdateTableRequestDTO();
+        capacityOnly.setCapacity(6);
+        verify(dinningTableService).updateTable(1, capacityOnly);
+
+        mvc.perform(put("/api/admin/tables/1").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"OCCUPIED\"}"))
+                .andExpect(status().isOk());
+        UpdateTableRequestDTO statusOnly = new UpdateTableRequestDTO();
+        statusOnly.setTableStatus(TableStatus.OCCUPIED);
+        verify(dinningTableService).updateTable(1, statusOnly);
+
+        mvc.perform(delete("/api/admin/tables/1")).andExpect(status().isNoContent());
+        verify(dinningTableService).deleteTable(1);
+        doThrow(new IllegalStateException()).when(dinningTableService).deleteTable(2);
+        mvc.perform(delete("/api/admin/tables/2")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Không thể xóa bàn đã có đơn hàng hoặc lịch hẹn."));
 
         // Staff register, get, update, delete, sorted-by-salary
         AuthResponseDto staffAuth = new AuthResponseDto(); staffAuth.setStaffId(9);

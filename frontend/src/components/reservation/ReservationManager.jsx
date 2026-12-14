@@ -348,6 +348,7 @@ export default function ReservationManager({ isOpen, onClose, tables = [], onCha
                   submitting={formSubmitting}
                   error={formError}
                   submitLabel="Lưu lịch hẹn"
+                  localizedDate
                   onSubmit={submitManual}
                 />
               </aside>

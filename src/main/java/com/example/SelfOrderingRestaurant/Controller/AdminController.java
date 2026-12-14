@@ -1,7 +1,6 @@
 package com.example.SelfOrderingRestaurant.Controller;
 
 import com.example.SelfOrderingRestaurant.Dto.Request.DinningTableRequestDTO.CreateTableRequestDTO;
-import com.example.SelfOrderingRestaurant.Dto.Request.DinningTableRequestDTO.DinningTableRequestDTO;
 import com.example.SelfOrderingRestaurant.Dto.Request.DinningTableRequestDTO.UpdateTableRequestDTO;
 import com.example.SelfOrderingRestaurant.Dto.Request.UserRequestDTO.RegisterRequestDto;
 import com.example.SelfOrderingRestaurant.Dto.Request.RevenueRequestDTO.RevenueExportDTO;
@@ -33,6 +32,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -105,12 +105,17 @@ public class AdminController {
         }
     }
 
-    @PutMapping("/tables/{table_id}")
-    public ResponseEntity<String> updateTableStatus(
-            @PathVariable("table_id") Integer tableId,
-            @RequestBody DinningTableRequestDTO dinningTableRequestDTO) {
-        dinningTableService.updateTableStatus(tableId, dinningTableRequestDTO.getStatus());
-        return ResponseEntity.ok("Table status updated successfully!");
+    @DeleteMapping("/tables/{tableNumber}")
+    public ResponseEntity<?> deleteTable(@PathVariable Integer tableNumber) {
+        try {
+            dinningTableService.deleteTable(tableNumber);
+            return ResponseEntity.noContent().build();
+        } catch (ResourceNotFoundException e) {
+            return ResponseEntity.notFound().build();
+        } catch (IllegalStateException | DataIntegrityViolationException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT)
+                    .body(Map.of("message", "Không thể xóa bàn đã có đơn hàng hoặc lịch hẹn."));
+        }
     }
 
     // Staff Management Endpoints
@@ -122,13 +127,12 @@ public class AdminController {
             logger.info("Registering new staff: {}", request.getUsername());
             AuthResponseDto authResponse = authService.registerStaff(request, image);
             Map<String, Object> response = new HashMap<>();
-            response.put("message", "Staff registered successfully!");
-            response.put("auth", authResponse);
+            response.put("message", "Đã thêm nhân viên.");
             response.put("staffId", authResponse.getStaffId());
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             logger.error("Error registering staff: {}", e.getMessage());
-            return ResponseEntity.badRequest().body("Error registering staff: " + e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", "Không thể thêm nhân viên. Kiểm tra tên đăng nhập, email và ảnh."));
         }
     }
 
@@ -140,17 +144,7 @@ public class AdminController {
                     ? staffRepository.findAllByStatus(status)
                     : staffRepository.findAllByStatus(UserStatus.ACTIVE);
             List<GetAllStaffResponseDTO> response = staffList.stream()
-                    .map(staff -> new GetAllStaffResponseDTO(
-                            staff.getStaffId(),
-                            staff.getFullname(),
-                            staff.getPosition(),
-                            staff.getStatus(),
-                            staff.getPosition(),
-                            staff.getUser().getEmail(),
-                            staff.getUser().getPhone(),
-                            staff.getSalary(),
-                            staff.getTotalWorkingHours()
-                    ))
+                    .map(GetAllStaffResponseDTO::from)
                     .collect(Collectors.toList());
             return ResponseEntity.ok(response);
         } catch (Exception e) {

@@ -13,6 +13,8 @@ import java.util.Optional;
 @Repository
 public interface AttendanceRepository extends JpaRepository<Attendance, Integer> {
 
+    List<Attendance> findByStaffIdOrderByCheckInTimeDesc(Integer staffId);
+
     // Sửa phương thức để trả về List thay vì Optional
     List<Attendance> findByStaffIdAndCheckInTimeBetweenAndStatus(
             Integer staffId, LocalDateTime startOfDay, LocalDateTime endOfDay, Attendance.AttendanceStatus status);

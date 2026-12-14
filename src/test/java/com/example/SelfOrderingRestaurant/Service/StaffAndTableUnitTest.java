@@ -35,13 +35,15 @@ class StaffAndTableUnitTest {
     @Mock private StaffShiftRepository staffShiftRepository;
     @Mock private ShiftRepository shiftRepository;
     @Mock private StaffMonthlySalaryRepository salaryRepository;
+    @Mock private UserRepository userRepository;
     @Mock private DinningTableRepository tableRepository;
     @Mock private OrderRepository orderRepository;
     @Mock private WebSocketService webSocketService;
 
     @Test
     void staffService_coversAllCrudAssignAndSalarySorting() {
-        StaffService service = new StaffService(staffRepository, staffShiftRepository, shiftRepository, salaryRepository);
+        StaffService service = new StaffService(staffRepository, staffShiftRepository, shiftRepository, salaryRepository,
+                userRepository);
 
         User u1 = new User(); u1.setEmail("a@r.vn"); u1.setPhone("0901");
         Staff s1 = new Staff(); s1.setStaffId(1); s1.setFullname("An"); s1.setPosition("Phục vụ");
@@ -89,6 +91,21 @@ class StaffAndTableUnitTest {
         service.updateStaff(1, bad);
         assertThat(s1.getHireDate()).isNotNull();
 
+        u1.setUsername("an");
+        u1.setPassword("unchanged");
+        u1.setResetPasswordToken("old-code");
+        u1.setResetPasswordExpiry(LocalDateTime.now().plusMinutes(5));
+        when(staffRepository.findWithLockByStaffId(1)).thenReturn(Optional.of(s1));
+        bad.setFullname("Nguyễn An");
+        bad.setUsername("nguyenan");
+        bad.setEmail("new@r.vn");
+        service.updateStaff(1, bad);
+        assertThat(s1.getFullname()).isEqualTo("Nguyễn An");
+        assertThat(u1.getUsername()).isEqualTo("nguyenan");
+        assertThat(u1.getEmail()).isEqualTo("new@r.vn");
+        assertThat(u1.getResetPasswordToken()).isNull();
+        assertThat(u1.getPassword()).isEqualTo("unchanged");
+
         // deleteStaff soft deletes and populates hireDate when null
         service.deleteStaff(1);
         assertThat(s1.getStatus()).isEqualTo(UserStatus.INACTIVE);
@@ -100,10 +117,18 @@ class StaffAndTableUnitTest {
         StaffMonthlySalary sms = new StaffMonthlySalary();
         sms.setStaff(s1);
         sms.setTotalSalary(BigDecimal.valueOf(9500000));
-        when(salaryRepository.findByMonthYear(LocalDate.of(2026, 12, 1))).thenReturn(List.of(sms));
+        sms.setTotalWorkingHours(150.0);
+        StaffMonthlySalary incomplete = new StaffMonthlySalary();
+        incomplete.setStaff(s2);
+        incomplete.setTotalWorkingHours(100.0);
+        incomplete.setHourlySalary(BigDecimal.valueOf(30000));
+        when(salaryRepository.findByMonthYear(LocalDate.of(2026, 12, 1))).thenReturn(List.of(sms, incomplete));
         var sorted = service.getAllStaffSortedBySalary(LocalDate.of(2026, 12, 10));
         assertThat(sorted.get(0).getStaff_id()).isEqualTo(1);
         assertThat(sorted.get(0).getSalary()).isEqualByComparingTo("9500000");
+        assertThat(sorted.get(0).getTotalWorkingHours()).isEqualTo(150);
+        assertThat(sorted.get(1).getSalary()).isEqualByComparingTo("3000000");
+        assertThat(sorted.get(1).getTotalWorkingHours()).isEqualTo(100);
     }
 
     @Test

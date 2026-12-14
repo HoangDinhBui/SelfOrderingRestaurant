@@ -13,6 +13,15 @@ const TIME_SLOTS = Array.from({ length: 23 }, (_, i) => {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 });
 
+const formatDay = (isoDate) => isoDate.split("-").reverse().join("/");
+
+function parseDay(value) {
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return "";
+  const isoDate = value.split("/").reverse().join("-");
+  const date = new Date(`${isoDate}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && toLocalDateString(date) === isoDate ? isoDate : "";
+}
+
 const slotIsPast = (dateStr, slot) => new Date(`${dateStr}T${slot}:00`) <= new Date();
 
 /**
@@ -26,6 +35,7 @@ export default function ReservationForm({
   submitting = false,
   error = "",
   submitLabel = "Xác nhận đặt bàn",
+  localizedDate = false,
   onSubmit,
 }) {
   const today = toLocalDateString(new Date());
@@ -37,7 +47,9 @@ export default function ReservationForm({
 
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
-  const [date, setDate] = useState(today);
+  const [dateInput, setDateInput] = useState(localizedDate ? formatDay(today) : today);
+  const date = localizedDate ? parseDay(dateInput) : dateInput;
+  const validDate = date >= today && date <= lastDay;
   const [time, setTime] = useState("");
   const [guestCount, setGuestCount] = useState(2);
   const [tableId, setTableId] = useState("");
@@ -46,13 +58,13 @@ export default function ReservationForm({
   const [category, setCategory] = useState("Tất cả");
   const [localError, setLocalError] = useState("");
 
-  const availableSlots = TIME_SLOTS.filter((slot) => !slotIsPast(date, slot));
+  const availableSlots = validDate ? TIME_SLOTS.filter((slot) => !slotIsPast(date, slot)) : [];
   const fittingTables = tables.filter((t) => (t.capacity || 0) >= guestCount);
 
   // Bỏ chọn giờ/bàn khi không còn hợp lệ (đổi ngày, tăng số khách)
   useEffect(() => {
-    if (time && slotIsPast(date, time)) setTime("");
-  }, [date, time]);
+    if (time && (!validDate || slotIsPast(date, time))) setTime("");
+  }, [date, time, validDate]);
   useEffect(() => {
     if (tableId && !fittingTables.some((t) => String(t.tableNumber) === String(tableId))) {
       setTableId("");
@@ -80,7 +92,8 @@ export default function ReservationForm({
     if (submitting) return;
     if (!customerName.trim()) return setLocalError("Vui lòng nhập tên khách.");
     if (phone.replace(/\D/g, "").length < 9) return setLocalError("Vui lòng nhập số điện thoại hợp lệ.");
-    if (!time) return setLocalError("Vui lòng chọn giờ đến.");
+    if (!validDate) return setLocalError(`Vui lòng chọn ngày hợp lệ từ ${formatDay(today)} đến ${formatDay(lastDay)}.`);
+    if (!time || slotIsPast(date, time)) return setLocalError("Vui lòng chọn giờ đến.");
     if (!tableId) return setLocalError("Vui lòng chọn bàn.");
     setLocalError("");
 
@@ -123,14 +136,25 @@ export default function ReservationForm({
         </label>
         <label>
           <span className={labelClass}>Ngày dùng bữa</span>
-          <input
-            type="date"
-            min={today}
-            max={lastDay}
-            value={date}
-            onChange={(e) => setDate(e.target.value || today)}
-            className={inputClass}
-          />
+          {localizedDate ? (
+            <input
+              type="text"
+              placeholder="dd/mm/yyyy"
+              maxLength={10}
+              value={dateInput}
+              onChange={(e) => setDateInput(e.target.value)}
+              className={inputClass}
+            />
+          ) : (
+            <input
+              type="date"
+              min={today}
+              max={lastDay}
+              value={dateInput}
+              onChange={(e) => setDateInput(e.target.value || today)}
+              className={inputClass}
+            />
+          )}
         </label>
         <div>
           <span className={labelClass}>Số khách</span>
@@ -180,7 +204,7 @@ export default function ReservationForm({
 
       <label className="block">
         <span className={labelClass}>Bàn *</span>
-        <select value={tableId} onChange={(e) => setTableId(e.target.value)} className={inputClass}>
+        <select aria-label="Bàn đặt trước" value={tableId} onChange={(e) => setTableId(e.target.value)} className={inputClass}>
           <option value="">
             {fittingTables.length ? "-- Chọn bàn --" : `Không có bàn đủ ${guestCount} chỗ`}
           </option>

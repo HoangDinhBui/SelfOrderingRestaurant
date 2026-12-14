@@ -1,19 +1,9 @@
-import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import {
-  FaCheck,
-  FaTrash,
-  FaMoneyBillWave,
-  FaBell,
-  FaUtensils,
-} from "react-icons/fa";
-import MenuBarStaff from "../../../components/layout/MenuBar_Staff.jsx";
+import { useEffect, useState } from "react";
+import { FaCheck, FaTrash } from "react-icons/fa";
 import MenuBar from "../../../components/layout/MenuBar.jsx";
-import axios from "axios";
+import { authAPI } from "../../../axiosConfig";
 
-import { BACKEND_URL, authHeaders } from "../../../config";
 const EvaluteAdmin = () => {
-  const [activeTab, setActiveTab] = useState("Notification Management");
   const [reviews, setReviews] = useState([]);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [reviewToDelete, setReviewToDelete] = useState(null);
@@ -21,54 +11,37 @@ const EvaluteAdmin = () => {
   const [filterRating, setFilterRating] = useState("All");
   const [filterDate, setFilterDate] = useState("All");
   const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [userRole, setUserRole] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
+  const [availableDates, setAvailableDates] = useState([]);
+  const isAdmin = localStorage.getItem("userType")?.toUpperCase() === "ADMIN";
 
-  const tabs = [
-    "Order Management",
-    "Notification Management",
-    "Dish Management",
-  ];
-  const navigate = useNavigate();
-  const API_BASE_URL = BACKEND_URL;
-
-  // Check user role on component mount
   useEffect(() => {
-    const role = localStorage.getItem("userType"); // Use userType instead of userRole
-    setUserRole(role);
-  }, []);
-
-  // Lấy danh sách feedback từ backend
-  const fetchFeedbacks = async () => {
+    const controller = new AbortController();
     setLoading(true);
     setError(null);
-    try {
-      const response = await axios.get(`${API_BASE_URL}/api/feedback`, {
-        headers: authHeaders(),
-        params: {
-          search: searchTerm.trim() || undefined,
-          filterRating: filterRating === "All" ? undefined : filterRating,
-          filterDate: filterDate === "All" ? undefined : filterDate,
-        },
-      });
-      setReviews(response.data);
-    } catch (error) {
-      console.error("Error fetching feedbacks:", error);
-      setError("Không tải được đánh giá. Vui lòng thử lại.");
-    } finally {
-      setLoading(false);
-    }
-  };
+    authAPI.get("/api/feedback", {
+      signal: controller.signal,
+      params: {
+        search: searchTerm.trim() || undefined,
+        filterRating: filterRating === "All" ? undefined : filterRating,
+        filterDate: filterDate === "All" ? undefined : filterDate,
+      },
+    }).then(({ data }) => {
+      if (controller.signal.aborted) return;
+      setReviews(data);
+      if (filterDate === "All") {
+        setAvailableDates([...new Set(data.map((review) => review.date).filter(Boolean))]);
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) setError("Không tải được đánh giá. Vui lòng thử lại.");
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [searchTerm, filterRating, filterDate, attempt]);
 
-  // Gọi API khi component mount hoặc khi search/filter thay đổi cho cả ADMIN và STAFF
-  useEffect(() => {
-    if (userRole === "ADMIN" || userRole === "STAFF") {
-      fetchFeedbacks();
-    }
-  }, [searchTerm, filterRating, filterDate, userRole]);
-
-  // Get unique dates for the filter dropdown
-  const uniqueDates = ["All", ...new Set(reviews.map((review) => review.date))];
+  const uniqueDates = ["All", ...availableDates];
 
   // Calculate the count of reviews for each star rating
   const starCounts = [1, 2, 3, 4, 5].reduce((acc, star) => {
@@ -76,29 +49,12 @@ const EvaluteAdmin = () => {
     return acc;
   }, {});
 
-  const handleTabClick = (tab) => {
-    if (userRole !== "ADMIN") return; // Prevent tab navigation for non-ADMIN
-    if (tab === "Order Management") {
-      navigate("/order-management");
-    } else if (tab === "Dish Management") {
-      navigate("/dish-management");
-    } else {
-      setActiveTab(tab);
-    }
-  };
-
   // Đánh dấu feedback là đã đọc
   const handleCheckReview = async (id) => {
-    if (userRole !== "ADMIN") return; // Prevent action for non-ADMIN
+    if (!isAdmin) return; // Prevent action for non-ADMIN
     try {
-      const response = await axios.put(
-        `${API_BASE_URL}/api/feedback/${id}/mark-as-read`,
-        null,
-        { headers: authHeaders() }
-      );
-      setReviews(
-        reviews.map((rev) => (rev.id === id ? { ...rev, checked: true } : rev))
-      );
+      await authAPI.put(`/api/feedback/${id}/mark-as-read`, null);
+      setReviews((items) => items.map((rev) => (rev.id === id ? { ...rev, checked: true } : rev)));
     } catch (error) {
       console.error("Error marking feedback as read:", error);
       setError("Không đánh dấu đã đọc được. Vui lòng thử lại.");
@@ -107,19 +63,17 @@ const EvaluteAdmin = () => {
 
   // Xóa feedback
   const handleDeleteClick = (id) => {
-    if (userRole !== "ADMIN") return; // Prevent action for non-ADMIN
+    if (!isAdmin) return; // Prevent action for non-ADMIN
     setReviewToDelete(id);
     setShowDeleteModal(true);
   };
 
   const handleConfirmDelete = async () => {
-    if (userRole !== "ADMIN") return; // Prevent action for non-ADMIN
+    if (!isAdmin) return; // Prevent action for non-ADMIN
     if (reviewToDelete) {
       try {
-        await axios.delete(`${API_BASE_URL}/api/feedback/${reviewToDelete}`, {
-          headers: authHeaders(),
-        });
-        setReviews(reviews.filter((rev) => rev.id !== reviewToDelete));
+        await authAPI.delete(`/api/feedback/${reviewToDelete}`);
+        setReviews((items) => items.filter((rev) => rev.id !== reviewToDelete));
       } catch (error) {
         console.error("Error deleting feedback:", error);
         setError("Không xóa được đánh giá. Vui lòng thử lại.");
@@ -130,7 +84,7 @@ const EvaluteAdmin = () => {
   };
 
   const handleCancelDelete = () => {
-    if (userRole !== "ADMIN") return; // Prevent action for non-ADMIN
+    if (!isAdmin) return; // Prevent action for non-ADMIN
     setShowDeleteModal(false);
     setReviewToDelete(null);
   };
@@ -170,7 +124,7 @@ const EvaluteAdmin = () => {
             filterRating === "All" ? "text-brand" : "text-gray-500"
           } hover:text-brand transition-colors`}
         >
-          All ({reviews.length})
+          Tất cả ({reviews.length})
         </button>
       </div>
     );
@@ -178,10 +132,9 @@ const EvaluteAdmin = () => {
 
   // Group reviews by date
   const groupedReviews = reviews.reduce((acc, review) => {
-    if (!acc[review.date]) {
-      acc[review.date] = [];
-    }
-    acc[review.date].push(review);
+    const date = review.date || "Chưa rõ ngày";
+    if (!acc[date]) acc[date] = [];
+    acc[date].push(review);
     return acc;
   }, {});
 
@@ -202,13 +155,13 @@ const EvaluteAdmin = () => {
         {/* Error Message */}
         {error && (
           <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-4">
-            <p>{error}</p>
+            <p role="alert">{error} <button type="button" className="underline" onClick={() => setAttempt((value) => value + 1)}>Thử lại</button></p>
           </div>
         )}
 
         {/* Loading State */}
         {loading && (
-          <div className="text-center text-gray-600">Đang tải đánh giá...</div>
+          <div role="status" className="text-center text-gray-600">Đang tải đánh giá...</div>
         )}
 
         {/* Filter and Search */}
@@ -241,7 +194,7 @@ const EvaluteAdmin = () => {
 
         {/* Review List */}
         <div className="bg-white rounded-xl shadow-lg p-8">
-          {sortedDates.length === 0 && !loading ? (
+          {sortedDates.length === 0 && !loading && !error ? (
             <div className="text-center text-gray-600">Chưa có đánh giá nào.</div>
           ) : (
             sortedDates.map((date) => (
@@ -282,15 +235,15 @@ const EvaluteAdmin = () => {
                               : "!bg-yellow-500 hover:bg-yellow-600"
                           }`}
                           onClick={() => handleCheckReview(review.id)}
-                          disabled={userRole !== "ADMIN"}
+                          disabled={!isAdmin}
                         >
                           <FaCheck className="mr-2" />{" "}
-                          {review.checked ? "Checked" : "Check"}
+                          {review.checked ? "Đã đọc" : "Đánh dấu đã đọc"}
                         </button>
                         <button
                           className="flex items-center px-4 py-2 !bg-red-500 text-white rounded-lg shadow-md hover:bg-red-600 transition-all duration-200"
                           onClick={() => handleDeleteClick(review.id)}
-                          disabled={userRole !== "ADMIN"}
+                          disabled={!isAdmin}
                         >
                           <FaTrash className="mr-2" /> Xóa
                         </button>
@@ -322,14 +275,14 @@ const EvaluteAdmin = () => {
               <button
                 className="px-6 py-3 !bg-red-500 text-white rounded-lg shadow-md hover:bg-red-600 transition-all duration-200"
                 onClick={handleConfirmDelete}
-                disabled={userRole !== "ADMIN"}
+                disabled={!isAdmin}
               >
-                YES
+                XÓA
               </button>
               <button
                 className="px-6 py-3 !bg-gray-500 text-white rounded-lg shadow-md hover:bg-gray-600 transition-all duration-200"
                 onClick={handleCancelDelete}
-                disabled={userRole !== "ADMIN"}
+                disabled={!isAdmin}
               >
                 KHÔNG
               </button>

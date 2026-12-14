@@ -138,6 +138,12 @@ public class EmailService {
         sendEmail(toEmail, subject, content);
     }
 
+    public void sendStaffPasswordOtp(String email, String otp) {
+        sendEmail(email, "Mã xác nhận đổi mật khẩu nhân viên",
+                "Mã xác nhận của bạn là " + otp + ". Mã có hiệu lực trong 10 phút. "
+                        + "Chỉ cung cấp mã này cho quản trị viên đang xử lý yêu cầu đổi mật khẩu của bạn.");
+    }
+
     public void sendRegistrationOtpEmail(String toEmail, String otp) {
         String subject = "Account Registration OTP";
         String content = "Welcome to our Restaurant!\n\n" +

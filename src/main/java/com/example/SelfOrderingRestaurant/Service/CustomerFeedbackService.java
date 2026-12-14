@@ -83,7 +83,7 @@ public class CustomerFeedbackService {
 
     // Lấy tất cả đánh giá với bộ lọc
     public List<CustomerFeedbackDTO> getAllFeedbacks(String search, String filterRating, String filterDate) {
-        Integer rating = "All".equals(filterRating) ? null : Integer.parseInt(filterRating);
+        Integer rating = filterRating == null || "All".equals(filterRating) ? null : Integer.parseInt(filterRating);
         
         java.time.LocalDateTime startDate = null;
         java.time.LocalDateTime endDate = null;
@@ -91,7 +91,7 @@ public class CustomerFeedbackService {
             try {
                 java.time.LocalDate parsedDate = java.time.LocalDate.parse(filterDate, DateTimeFormatter.ofPattern("dd/MM/yyyy"));
                 startDate = parsedDate.atStartOfDay();
-                endDate = parsedDate.atTime(23, 59, 59, 999999999);
+                endDate = parsedDate.plusDays(1).atStartOfDay();
             } catch (Exception e) {
                 System.err.println("Invalid date format: " + filterDate);
             }
@@ -105,12 +105,14 @@ public class CustomerFeedbackService {
     private CustomerFeedbackDTO mapToDTO(CustomerFeedback feedback) {
         CustomerFeedbackDTO dto = new CustomerFeedbackDTO();
         dto.setId(feedback.getFeedbackId());
-        dto.setCustomerName(feedback.getCustomer() != null ? feedback.getCustomer().getFullname() : "Unknown");
+        dto.setCustomerName(feedback.getCustomer() != null ? feedback.getCustomer().getFullname() : "Khách hàng");
         dto.setOrderId(feedback.getOrder() != null ? feedback.getOrder().getOrderId() : null);
         dto.setRating(feedback.getRating());
         dto.setComment(feedback.getComment());
-        dto.setTime(feedback.getFeedbackDate().format(DateTimeFormatter.ofPattern("HH:mm:ss")));
-        dto.setDate(feedback.getFeedbackDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        if (feedback.getFeedbackDate() != null) {
+            dto.setTime(feedback.getFeedbackDate().format(DateTimeFormatter.ofPattern("HH:mm:ss")));
+            dto.setDate(feedback.getFeedbackDate().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+        }
         dto.setChecked(feedback.getStatus() == FeedbackStatus.REVIEWED || feedback.getStatus() == FeedbackStatus.RESOLVED);
         return dto;
     }

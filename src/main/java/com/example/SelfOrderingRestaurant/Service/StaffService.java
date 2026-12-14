@@ -6,6 +6,7 @@ import com.example.SelfOrderingRestaurant.Dto.Request.StaffRequestDTO.UpdateStaf
 import com.example.SelfOrderingRestaurant.Dto.Response.StaffResponseDTO.GetAllStaffResponseDTO;
 import com.example.SelfOrderingRestaurant.Entity.Shift;
 import com.example.SelfOrderingRestaurant.Entity.Staff;
+import com.example.SelfOrderingRestaurant.Entity.User;
 import com.example.SelfOrderingRestaurant.Entity.StaffMonthlySalary;
 import com.example.SelfOrderingRestaurant.Entity.StaffShift;
 import com.example.SelfOrderingRestaurant.Enum.StaffShiftStatus;
@@ -14,6 +15,7 @@ import com.example.SelfOrderingRestaurant.Repository.ShiftRepository;
 import com.example.SelfOrderingRestaurant.Repository.StaffMonthlySalaryRepository;
 import com.example.SelfOrderingRestaurant.Repository.StaffShiftRepository;
 import com.example.SelfOrderingRestaurant.Repository.StaffRepository;
+import com.example.SelfOrderingRestaurant.Repository.UserRepository;
 import com.example.SelfOrderingRestaurant.Service.Imp.IStaffService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -42,22 +44,13 @@ public class StaffService implements IStaffService {
     private final ShiftRepository shiftRepository;
 
     private final StaffMonthlySalaryRepository staffMonthlySalaryRepository;
+    private final UserRepository userRepository;
 
     @Transactional
     @Override
     public List<GetAllStaffResponseDTO> getAllStaff() {
         return staffRepository.findAllByStatus(UserStatus.ACTIVE).stream()
-                .map(staff -> new GetAllStaffResponseDTO(
-                        staff.getStaffId(),
-                        staff.getFullname(),
-                        staff.getPosition(),
-                        staff.getStatus(),
-                        staff.getPosition(),
-                        staff.getUser().getEmail(),
-                        staff.getUser().getPhone(),
-                        staff.getSalary(),
-                        staff.getTotalWorkingHours()
-                ))
+                .map(GetAllStaffResponseDTO::from)
                 .collect(Collectors.toList());
     }
 
@@ -92,23 +85,14 @@ public class StaffService implements IStaffService {
     public GetAllStaffResponseDTO getStaffById(Integer id) {
         Staff staff = staffRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Staff not found with id: " + id));
-        return new GetAllStaffResponseDTO(
-                staff.getStaffId(),
-                staff.getFullname(),
-                staff.getPosition(),
-                staff.getStatus(),
-                staff.getPosition(),
-                staff.getUser().getEmail(),
-                staff.getUser().getPhone(),
-                staff.getSalary(),
-                staff.getTotalWorkingHours()
-        );
+        return GetAllStaffResponseDTO.from(staff);
     }
 
     @Transactional
     @Override
     public void updateStaff(Integer id, UpdateStaffDTO staffUpdateDTO) {
-        Staff staff = staffRepository.findById(id)
+        boolean updatesAccount = staffUpdateDTO.getUsername() != null || staffUpdateDTO.getEmail() != null;
+        Staff staff = (updatesAccount ? staffRepository.findWithLockByStaffId(id) : staffRepository.findById(id))
                 .orElseThrow(() -> new EntityNotFoundException("Staff not found with id: " + id));
 
         if (staffUpdateDTO.getPosition() == null || staffUpdateDTO.getPosition().trim().isEmpty()) {
@@ -121,6 +105,34 @@ public class StaffService implements IStaffService {
             throw new IllegalArgumentException("Status cannot be null");
         }
 
+        if (staffUpdateDTO.getFullname() != null) {
+            String fullname = staffUpdateDTO.getFullname().strip();
+            if (fullname.isEmpty()) throw new IllegalArgumentException("Vui lòng nhập họ và tên.");
+            staff.setFullname(fullname);
+        }
+        if (updatesAccount) {
+            User user = staff.getUser();
+            if (user == null) throw new IllegalArgumentException("Nhân viên chưa có tài khoản đăng nhập.");
+            String username = staffUpdateDTO.getUsername() == null
+                    ? user.getUsername() : staffUpdateDTO.getUsername().strip();
+            String email = staffUpdateDTO.getEmail() == null
+                    ? user.getEmail() : staffUpdateDTO.getEmail().strip();
+            if (username.length() < 3 || email != null && email.isEmpty()) {
+                throw new IllegalArgumentException("Tên đăng nhập hoặc email không hợp lệ.");
+            }
+            if (!username.equals(user.getUsername()) && userRepository.existsByUsername(username)) {
+                throw new IllegalArgumentException("Tên đăng nhập đã được sử dụng.");
+            }
+            if (!java.util.Objects.equals(email, user.getEmail()) && userRepository.existsByEmail(email)) {
+                throw new IllegalArgumentException("Email đã được sử dụng.");
+            }
+            if (!username.equals(user.getUsername()) || !java.util.Objects.equals(email, user.getEmail())) {
+                user.setResetPasswordToken(null);
+                user.setResetPasswordExpiry(null);
+            }
+            user.setUsername(username);
+            user.setEmail(email);
+        }
         staff.setPosition(staffUpdateDTO.getPosition());
         staff.setSalary(staffUpdateDTO.getSalary());
         staff.setStatus(staffUpdateDTO.getStatus());
@@ -149,6 +161,7 @@ public class StaffService implements IStaffService {
         staffRepository.save(staff);
     }
 
+    @Transactional(readOnly = true)
     public List<GetAllStaffResponseDTO> getAllStaffSortedBySalary(LocalDate targetDate) {
         // Fetch all staff
         List<Staff> allStaff = staffRepository.findAllByStatus(UserStatus.ACTIVE);
@@ -157,27 +170,36 @@ public class StaffService implements IStaffService {
         List<StaffMonthlySalary> monthlySalaries = staffMonthlySalaryRepository
                 .findByMonthYear(targetDate.withDayOfMonth(1));
 
-        // Create a map of staffId to totalSalary
-        Map<Integer, BigDecimal> salaryMap = monthlySalaries.stream()
+        Map<Integer, StaffMonthlySalary> salaryMap = monthlySalaries.stream()
                 .collect(Collectors.toMap(
                         sms -> sms.getStaff().getStaffId(),
-                        StaffMonthlySalary::getTotalSalary,
-                        (s1, s2) -> s1)); // In case of duplicates, keep first
+                        java.util.function.Function.identity(),
+                        (s1, s2) -> s1));
 
         // Map staff to DTO and sort by salary
         return allStaff.stream()
                 .map(staff -> {
-                    BigDecimal salary = salaryMap.getOrDefault(staff.getStaffId(), staff.getSalary());
+                    StaffMonthlySalary monthly = salaryMap.get(staff.getStaffId());
+                    double hours = monthly != null && monthly.getTotalWorkingHours() != null
+                            ? monthly.getTotalWorkingHours() : 0;
+                    BigDecimal salary = staff.getSalary() != null ? staff.getSalary() : BigDecimal.ZERO;
+                    if (monthly != null) {
+                        if (monthly.getTotalSalary() != null) {
+                            salary = monthly.getTotalSalary();
+                        } else if (monthly.getHourlySalary() != null) {
+                            salary = monthly.getHourlySalary().multiply(BigDecimal.valueOf(hours));
+                        }
+                    }
                     return new GetAllStaffResponseDTO(
                             staff.getStaffId(),
                             staff.getFullname(),
                             staff.getPosition(),
                             staff.getStatus(),
                             staff.getPosition(),
-                            staff.getUser().getEmail(),
-                            staff.getUser().getPhone(),
+                            staff.getUser() != null ? staff.getUser().getEmail() : null,
+                            staff.getUser() != null ? staff.getUser().getPhone() : null,
                             salary,
-                            staff.getTotalWorkingHours()
+                            hours
                     );
                 })
                 .sorted((s1, s2) -> s2.getSalary().compareTo(s1.getSalary())) // Sort descending

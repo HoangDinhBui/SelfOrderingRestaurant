@@ -13,6 +13,10 @@ test("Khách thấy món đang bán kể cả khi thiếu nguyên liệu", async
   });
   await page.goto("/menu_cus?tableNumber=5");
   await expect(page.getByText("Bò bít tết (hết hàng)")).toBeVisible();
+  const cards = page.getByRole("article");
+  const firstCard = await cards.nth(0).boundingBox();
+  const secondCard = await cards.nth(1).boundingBox();
+  expect(secondCard.x).toBeGreaterThan(firstCard.x);
   expect(inventoryCalls).toEqual([]);
 });
 
@@ -34,7 +38,7 @@ test("Admin chọn trạng thái món khi thêm và sửa", async ({ page }) => 
   await dialog.getByLabel("Tên món").fill("Món kiểm thử");
   await dialog.getByLabel("Giá bán (đồng)").fill("35000");
   await dialog.getByLabel("Mô tả").fill("Mô tả món kiểm thử");
-  await dialog.getByLabel(/Ảnh món/).setInputFiles({
+  await dialog.getByLabel("Ảnh món", { exact: true }).setInputFiles({
     name: "mon.png", mimeType: "image/png", buffer: Buffer.from("test"),
   });
   await dialog.getByLabel("Trạng thái").selectOption("UNAVAILABLE");
@@ -56,9 +60,15 @@ test("Admin chọn trạng thái món khi thêm và sửa", async ({ page }) => 
 for (const [role, path] of [["STAFF", "/order-history"], ["ADMIN", "/order-history_admin"]]) {
   test(`${role} thấy menu lúc tải và lọc lịch sử theo bàn và ngày thực`, async ({ page }) => {
     let finish;
+    const downloads = [];
     const requestGate = new Promise((resolve) => { finish = resolve; });
     await seedAuthSession(page, role);
-    await installApiMocks(page, async ({ path: apiPath, bodyText, json }) => {
+    await installApiMocks(page, async ({ path: apiPath, bodyText, json, route }) => {
+      if (apiPath === "/api/receipts/generate/502") {
+        downloads.push(apiPath);
+        await route.fulfill({ contentType: "application/pdf", body: "%PDF-1.4" });
+        return true;
+      }
       if (apiPath !== "/graphql" || !bodyText.includes("OrderHistory")) return false;
       await requestGate;
       await json({ data: { orders: [
@@ -72,6 +82,7 @@ for (const [role, path] of [["STAFF", "/order-history"], ["ADMIN", "/order-histo
     try {
       await expect(page.getByRole("navigation").first()).toBeVisible();
       await expect(page.getByRole("status")).toContainText("Đang tải đơn hàng");
+      expect((await page.getByRole("main").boundingBox()).width).toBeGreaterThan(1200);
     } finally {
       finish();
     }
@@ -84,9 +95,15 @@ for (const [role, path] of [["STAFF", "/order-history"], ["ADMIN", "/order-histo
     await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
     await page.getByLabel("Ngày đặt").fill("2026-12-13");
     await expect(page.getByText("#501", { exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "Xem phiếu" }).click();
-    await expect(page.getByRole("dialog", { name: "Phiếu đơn #502" })).toBeVisible();
+    const row = page.getByRole("row").filter({ hasText: "#502" });
+    const download = page.waitForEvent("download");
+    await row.getByRole("button", { name: "Tải hóa đơn" }).click();
+    expect((await download).suggestedFilename()).toBe("hoa-don-502.pdf");
+    expect(downloads).toHaveLength(1);
+    await row.getByRole("button", { name: "Xem phiếu" }).click();
+    const slip = page.getByRole("dialog", { name: "Phiếu đơn #502" });
+    await expect(slip).toBeVisible();
     await expect(page.getByRole("button", { name: "Xác nhận thanh toán" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Tải hóa đơn" })).toBeVisible();
+    await expect(slip.getByRole("button", { name: "Tải hóa đơn" })).toBeVisible();
   });
 }

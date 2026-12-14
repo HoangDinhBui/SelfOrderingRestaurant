@@ -45,6 +45,7 @@ const TableManagement = ({ canManageTables = false }) => {
   const pendingReservationCount = usePendingReservationCount(reservationRefreshKey);
   const [errorMessage, setErrorMessage] = useState("");
   const [editTableData, setEditTableData] = useState([]);
+  const [savingTables, setSavingTables] = useState(false);
   const [tables, setTables] = useState([]);
   const [updatingItemKey, setUpdatingItemKey] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -973,58 +974,47 @@ const TableManagement = ({ canManageTables = false }) => {
     printWindow.document.close();
   };
 
-  // Update Table
   const handleSaveTableChanges = async () => {
     setErrorMessage("");
-    const tableIds = editTableData.map((table) => table.id);
-    const hasDuplicateIds = new Set(tableIds).size !== tableIds.length;
-    const hasInvalidValues = editTableData.some(
-      (table) => table.id <= 0 || table.capacity <= 0,
-    );
-
-    if (hasDuplicateIds) {
-      setErrorMessage("Số bàn bị trùng lặp.");
-      return;
-    }
-    if (hasInvalidValues) {
-      setErrorMessage("Số bàn và sức chứa phải lớn hơn 0.");
+    if (editTableData.some((table) => !Number.isInteger(Number(table.capacity)) || Number(table.capacity) < 1)) {
+      setErrorMessage("Sức chứa phải là số nguyên lớn hơn 0.");
       return;
     }
 
+    setSavingTables(true);
     try {
       for (const table of editTableData) {
-        const originalTable = tables.find((t) => t.id === table.id);
-        if (JSON.stringify(originalTable) !== JSON.stringify(table)) {
-          await API.put(`/api/admin/tables/${table.id}`, {
-            capacity: table.capacity,
-            nextReservationTime: table.nextReservationTime || null,
-            status: table.status.toUpperCase(),
-            location: table.location,
-            qrCode: table.qrCode,
-          });
+        const originalTable = tables.find((item) => item.id === table.id);
+        if (originalTable && Number(table.capacity) !== originalTable.capacity) {
+          await API.put(`/api/admin/tables/${table.id}`, { capacity: Number(table.capacity) });
         }
       }
-      setTables(editTableData);
       setIsEditTableModalOpen(false);
-      fetchAllNotifications();
     } catch (err) {
       console.error("Error updating tables:", err);
-      setErrorMessage("Không thể cập nhật thông tin bàn. Vui lòng thử lại.");
+      setErrorMessage("Không thể cập nhật sức chứa. Vui lòng thử lại.");
+    } finally {
+      await fetchTables();
+      setSavingTables(false);
     }
   };
 
-  // Delete Table
   const handleDeleteTable = async (id) => {
+    setErrorMessage("");
+    if (!window.confirm(`Xóa bàn ${id}?`)) return;
+    setSavingTables(true);
     try {
       await API.delete(`/api/admin/tables/${id}`);
-      setTables((prevTables) => prevTables.filter((table) => table.id !== id));
-      setEditTableData((prevData) =>
-        prevData.filter((table) => table.id !== id),
-      );
-      fetchAllNotifications();
+      setEditTableData((previous) => previous.filter((table) => table.id !== id));
+      await fetchTables();
     } catch (err) {
       console.error("Error deleting table:", err);
-      setErrorMessage("Không thể xóa bàn. Vui lòng thử lại.");
+      const message = err.response?.status === 409
+        ? err.response.data?.message || "Bàn đã có đơn hàng hoặc lịch hẹn."
+        : "Không thể xóa bàn. Vui lòng thử lại.";
+      setErrorMessage(message);
+    } finally {
+      setSavingTables(false);
     }
   };
 
@@ -1284,8 +1274,13 @@ const TableManagement = ({ canManageTables = false }) => {
     };
   }, [tables, orders]);
 
+  const orderedTables = useMemo(
+    () => [...tables].sort((a, b) => Number(a.id) - Number(b.id)),
+    [tables],
+  );
+
   const filteredTables = useMemo(() => {
-    return tables.filter((table) => {
+    return orderedTables.filter((table) => {
       const matchesStatus =
         statusFilter === "all" ||
         (statusFilter === "occupied" && table.status === "occupied") ||
@@ -1304,7 +1299,7 @@ const TableManagement = ({ canManageTables = false }) => {
 
       return matchesStatus && matchesSearch;
     });
-  }, [tables, statusFilter, searchQuery]);
+  }, [orderedTables, statusFilter, searchQuery]);
 
   const totalPages = Math.max(
     1,
@@ -1317,8 +1312,8 @@ const TableManagement = ({ canManageTables = false }) => {
   }, [filteredTables, currentPage, totalPages]);
 
   const availableTablesList = useMemo(
-    () => tables.filter((t) => t.status === "available"),
-    [tables],
+    () => orderedTables.filter((t) => t.status === "available"),
+    [orderedTables],
   );
 
   const fontStyle = {
@@ -1793,7 +1788,7 @@ const TableManagement = ({ canManageTables = false }) => {
                       type="button"
                       onClick={() => {
                         setErrorMessage("");
-                        setEditTableData(tables.map((t) => ({ ...t })));
+                        setEditTableData(orderedTables.map((t) => ({ ...t })));
                         setIsEditTableModalOpen(true);
                       }}
                       className="!py-3 !px-2 !rounded-xl border border-[#F0DEC0] bg-[#FFFDF9] hover:bg-[#FFF6E5] flex flex-col items-center justify-center !gap-2 text-[11px] font-semibold text-[#4A3B2C] transition-colors cursor-pointer"
@@ -1898,7 +1893,7 @@ const TableManagement = ({ canManageTables = false }) => {
           <ManualOrderModal
             isOpen={isManualOrderModalOpen}
             onClose={() => setIsManualOrderModalOpen(false)}
-            tables={tables.map((t) => ({ tableNumber: t.id, capacity: t.capacity, status: t.status }))}
+            tables={orderedTables.map((t) => ({ tableNumber: t.id, capacity: t.capacity, status: t.status }))}
             defaultTableNumber={selectedTable?.id}
             onOrderSuccess={() => {
               fetchTables();
@@ -1911,7 +1906,7 @@ const TableManagement = ({ canManageTables = false }) => {
               setIsReservationModalOpen(false);
               setReservationRefreshKey((k) => k + 1);
             }}
-            tables={tables.map((t) => ({ tableNumber: t.id, capacity: t.capacity }))}
+            tables={orderedTables.map((t) => ({ tableNumber: t.id, capacity: t.capacity }))}
             onChanged={() => {
               fetchTables();
               fetchOrders();
@@ -2689,15 +2684,19 @@ const TableManagement = ({ canManageTables = false }) => {
       {/* Modal Chỉnh sửa danh sách bàn */}
       {canManageTables && isEditTableModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#3A2E22]/30 backdrop-blur-2xs px-4">
-          <div className="bg-white border border-[#F2DFC2] rounded-2xl shadow-xl w-full max-w-xl p-6">
+          <div role="dialog" aria-modal="true" aria-labelledby="table-edit-title" className="bg-white border border-[#F2DFC2] rounded-2xl shadow-xl w-full max-w-xl p-6">
             <div className="flex items-center justify-between mb-4">
               <h3
+                id="table-edit-title"
                 className="text-lg font-semibold text-[#3A2E22]"
                 style={headingFontStyle}
               >
                 Chỉnh sửa danh sách bàn
               </h3>
               <button
+                type="button"
+                disabled={savingTables}
+                aria-label="Đóng"
                 onClick={() => setIsEditTableModalOpen(false)}
                 className="text-[#8A775E] hover:text-[#3A2E22]"
               >
@@ -2712,7 +2711,7 @@ const TableManagement = ({ canManageTables = false }) => {
             )}
 
             <div className="max-h-80 overflow-y-auto space-y-2.5">
-              {editTableData.map((t, index) => (
+              {editTableData.map((t) => (
                 <div
                   key={t.id}
                   className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-[#F5E8D0] bg-[#FFFDF8] text-xs"
@@ -2726,34 +2725,21 @@ const TableManagement = ({ canManageTables = false }) => {
                       type="number"
                       min="1"
                       value={t.capacity}
+                      disabled={savingTables}
                       onChange={(e) => {
-                        const val = parseInt(e.target.value, 10) || 1;
+                        const capacity = e.target.value;
                         setEditTableData((prev) =>
-                          prev.map((item, idx) =>
-                            idx === index ? { ...item, capacity: val } : item,
+                          prev.map((item) =>
+                            item.id === t.id ? { ...item, capacity } : item,
                           ),
                         );
                       }}
                       className="w-16 px-2 py-1 rounded-lg border border-[#F0DEC0] bg-white"
                     />
                   </label>
-                  <select
-                    value={t.status}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setEditTableData((prev) =>
-                        prev.map((item, idx) =>
-                          idx === index ? { ...item, status: val } : item,
-                        ),
-                      );
-                    }}
-                    className="px-2 py-1 rounded-lg border border-[#F0DEC0] bg-white"
-                  >
-                    <option value="available">Sẵn sàng</option>
-                    <option value="occupied">Có khách</option>
-                  </select>
                   <button
                     type="button"
+                    disabled={savingTables}
                     onClick={() => handleDeleteTable(t.id)}
                     className="p-1.5 text-[#C85319] hover:bg-[#FFF2EC] rounded-lg"
                     title="Xóa bàn"
@@ -2767,6 +2753,7 @@ const TableManagement = ({ canManageTables = false }) => {
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
+                disabled={savingTables}
                 onClick={() => setIsEditTableModalOpen(false)}
                 className="px-4 py-2 rounded-xl border border-[#EED8B4] bg-white text-xs font-medium text-[#4A3B2C]"
               >
@@ -2774,6 +2761,7 @@ const TableManagement = ({ canManageTables = false }) => {
               </button>
               <button
                 type="button"
+                disabled={savingTables}
                 onClick={handleSaveTableChanges}
                 className="px-4 py-2 rounded-xl bg-[#FFF0C2] hover:bg-[#FFE499] text-[#855509] border border-[#EBCB7B] text-xs font-semibold"
               >
@@ -2808,7 +2796,7 @@ const TableManagement = ({ canManageTables = false }) => {
                   className="w-full px-3 py-2 rounded-xl border border-[#F0DEC0] bg-[#FFFDF8]"
                 >
                   <option value="">Chọn bàn đang có khách</option>
-                  {tables
+                  {orderedTables
                     .filter((t) => t.status === "occupied")
                     .map((t) => (
                       <option key={t.id} value={t.id}>
