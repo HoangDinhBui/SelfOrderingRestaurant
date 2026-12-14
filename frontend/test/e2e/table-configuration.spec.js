@@ -51,8 +51,9 @@ test("Sắp bàn theo số, sửa sức chứa, xóa bàn trống và đặt l�
   expect(updates).toEqual([{ capacity: 8 }]);
 
   await page.getByRole("button", { name: "Sửa bàn", exact: true }).click();
-  page.once("dialog", (dialog) => dialog.accept());
   await editor.getByTitle("Xóa bàn").last().click();
+  await editor.getByRole("alertdialog").getByRole("button", { name: "Xác nhận xóa" }).click();
+  await expect(editor.getByRole("status")).toContainText("Đã xóa bàn 11");
   await expect(editor.getByText("Bàn 11", { exact: true })).toHaveCount(0);
   expect(deletions).toEqual([11]);
   await editor.getByRole("button", { name: "Hủy", exact: true }).click();

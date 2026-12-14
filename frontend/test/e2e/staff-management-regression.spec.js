@@ -21,6 +21,8 @@ test("Admin quản lý hồ sơ, chấm công và đổi mật khẩu có mã OT
     if (path === "/api/admin/staff" && method === "GET") await json([staff]);
     else if (path === "/api/admin/staff/8/attendance") {
       await json([{ attendanceId: 5, checkInTime: "2026-12-14T09:00:00", checkOutTime: "2026-12-14T12:00:00", workingHours: 3, manual: false }]);
+    } else if (path === "/api/salary/monthly") {
+      await json([{ salaryId: 2, staffId: 8, staffName: "Nguyễn Văn An", monthYear: "2026-12-01", totalWorkingHours: 3, hourlySalary: 35000, totalSalary: 105000 }]);
     } else if (path === "/api/admin/staff/8/password/otp") {
       sends += 1;
       await route.fulfill({ status: 204 });
@@ -35,6 +37,13 @@ test("Admin quản lý hồ sơ, chấm công và đổi mật khẩu có mã OT
   });
   await seedAuthSession(page, "ADMIN");
   await page.goto("/staff-management_admin");
+  await page.getByRole("button", { name: "Chấm công và lương", exact: true }).click();
+  const overview = page.getByRole("dialog", { name: "Chấm công và lương nhân viên" });
+  await expect(overview.getByRole("combobox", { name: "Nhân viên", exact: true })).toHaveValue("8");
+  await expect(overview.getByText(/Vào.*09:00/)).toBeVisible();
+  await expect(overview.getByRole("cell", { name: "105.000đ" })).toBeVisible();
+  await overview.getByRole("button", { name: "Đóng", exact: true }).last().click();
+
   await expect(page.getByText("Nguyễn Văn An", { exact: true })).toBeVisible();
   await expect(page.getByText("nguyenvanan", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Chấm công", exact: true }).click();
@@ -75,7 +84,7 @@ test("Form thêm nhân viên gửi trường multipart trực tiếp", async ({ 
   await editor.getByLabel("Họ và tên").fill("Nhân viên thử");
   await editor.getByLabel("Tên đăng nhập").fill("nhanvienthu");
   await editor.getByLabel("Địa chỉ thư điện tử").fill("staff@example.test");
-  await editor.getByLabel("Chức vụ").fill("Phục vụ");
+  await editor.getByLabel("Chức vụ").selectOption("Phục vụ");
   await editor.getByLabel("Lương theo giờ (đồng)").fill("35000");
   await editor.getByLabel("Mật khẩu").fill("MatKhauThu!123");
   await editor.getByRole("button", { name: "Thêm nhân viên" }).click();

@@ -44,6 +44,8 @@ const TableManagement = ({ canManageTables = false }) => {
   const [reservationRefreshKey, setReservationRefreshKey] = useState(0);
   const pendingReservationCount = usePendingReservationCount(reservationRefreshKey);
   const [errorMessage, setErrorMessage] = useState("");
+  const [tableToDelete, setTableToDelete] = useState(null);
+  const [deleteNotice, setDeleteNotice] = useState("");
   const [editTableData, setEditTableData] = useState([]);
   const [savingTables, setSavingTables] = useState(false);
   const [tables, setTables] = useState([]);
@@ -1001,11 +1003,12 @@ const TableManagement = ({ canManageTables = false }) => {
 
   const handleDeleteTable = async (id) => {
     setErrorMessage("");
-    if (!window.confirm(`Xóa bàn ${id}?`)) return;
+    setDeleteNotice("");
     setSavingTables(true);
     try {
       await API.delete(`/api/admin/tables/${id}`);
       setEditTableData((previous) => previous.filter((table) => table.id !== id));
+      setDeleteNotice(`Đã xóa bàn ${id}.`);
       await fetchTables();
     } catch (err) {
       console.error("Error deleting table:", err);
@@ -1015,6 +1018,7 @@ const TableManagement = ({ canManageTables = false }) => {
       setErrorMessage(message);
     } finally {
       setSavingTables(false);
+      setTableToDelete(null);
     }
   };
 
@@ -1789,6 +1793,8 @@ const TableManagement = ({ canManageTables = false }) => {
                       onClick={() => {
                         setErrorMessage("");
                         setEditTableData(orderedTables.map((t) => ({ ...t })));
+                        setTableToDelete(null);
+                        setDeleteNotice("");
                         setIsEditTableModalOpen(true);
                       }}
                       className="!py-3 !px-2 !rounded-xl border border-[#F0DEC0] bg-[#FFFDF9] hover:bg-[#FFF6E5] flex flex-col items-center justify-center !gap-2 text-[11px] font-semibold text-[#4A3B2C] transition-colors cursor-pointer"
@@ -2704,6 +2710,16 @@ const TableManagement = ({ canManageTables = false }) => {
               </button>
             </div>
 
+            {deleteNotice && <p role="status" className="my-2 text-sm text-emerald-800">{deleteNotice}</p>}
+            {tableToDelete !== null && (
+              <div role="alertdialog" aria-labelledby="delete-table-title" className="my-3 rounded-xl border border-[#EBCB7B] bg-[#FFF7E6] p-3">
+                <p id="delete-table-title" className="font-semibold">Xác nhận xóa bàn {tableToDelete}?</p>
+                <div className="mt-2 flex justify-end gap-2">
+                  <button type="button" disabled={savingTables} onClick={() => setTableToDelete(null)} className="rounded-lg border bg-white px-3 py-2">Giữ bàn</button>
+                  <button type="button" disabled={savingTables} onClick={() => handleDeleteTable(tableToDelete)} className="rounded-lg bg-red-800 px-3 py-2 text-white">Xác nhận xóa</button>
+                </div>
+              </div>
+            )}
             {errorMessage && (
               <div className="mb-3 p-2.5 rounded-xl bg-[#FFF2EC] border border-[#F6C8B4] text-xs text-[#A63A14]">
                 {errorMessage}
@@ -2740,7 +2756,7 @@ const TableManagement = ({ canManageTables = false }) => {
                   <button
                     type="button"
                     disabled={savingTables}
-                    onClick={() => handleDeleteTable(t.id)}
+                    onClick={() => { setDeleteNotice(""); setErrorMessage(""); setTableToDelete(t.id); }}
                     className="p-1.5 text-[#C85319] hover:bg-[#FFF2EC] rounded-lg"
                     title="Xóa bàn"
                   >

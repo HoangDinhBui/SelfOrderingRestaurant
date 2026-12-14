@@ -68,7 +68,7 @@ const RevenueManagementAdmin = () => {
   const [employeeData, setEmployeeData] = useState([]);
   const [employeeLoading, setEmployeeLoading] = useState(true);
   const [employeeError, setEmployeeError] = useState("");
-  const [employeeMonth, setEmployeeMonth] = useState(() => new Date());
+  const [employeeMonth, setEmployeeMonth] = useState(() => moment().format("YYYY-MM"));
   const [employeeAttempt, setEmployeeAttempt] = useState(0);
   const [dishData, setDishData] = useState([]);
   const [displayMode, setDisplayMode] = useState("Revenue");
@@ -400,14 +400,20 @@ const RevenueManagementAdmin = () => {
 
   useEffect(() => {
     if (displayMode !== "Employee") return;
+    if (!employeeMonth) {
+      setEmployeeData([]);
+      setEmployeeLoading(false);
+      setEmployeeError("");
+      return;
+    }
     const controller = new AbortController();
     setEmployeeLoading(true);
     setEmployeeError("");
     api.get("/api/admin/staff/sorted-by-salary", {
       signal: controller.signal,
       params: {
-        year: employeeMonth.getFullYear(),
-        month: employeeMonth.getMonth() + 1,
+        year: Number(employeeMonth.slice(0, 4)),
+        month: Number(employeeMonth.slice(5, 7)),
       },
     }).then(({ data }) => {
       if (controller.signal.aborted) return;
@@ -462,14 +468,12 @@ const RevenueManagementAdmin = () => {
               </div>
 
               {displayMode === "Employee" && (
-                <DatePicker
-                  selected={employeeMonth}
-                  onChange={(date) => { if (date) setEmployeeMonth(date); }}
-                  dateFormat="MM/yyyy"
-                  showMonthYearPicker
-                  ariaLabel="Chọn tháng thống kê nhân viên"
-                  className="w-28 rounded-md border border-gray-300 px-2 py-1.5 text-sm"
-                />
+                <label className="flex items-center gap-2 text-sm">
+                  Tháng thống kê
+                  <input type="month" lang="vi" value={employeeMonth}
+                    onChange={(event) => setEmployeeMonth(event.target.value)}
+                    className="min-h-10 rounded-md border border-gray-300 px-2" />
+                </label>
               )}
 
               {/* Filter và Export chỉ hiển thị khi ở mode Doanh Thu */}

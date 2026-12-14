@@ -6,6 +6,7 @@ import { authAPI } from "../../../axiosConfig";
 import { formatVnd } from "../../../utils/reservation";
 
 const STAFF_URL = "/api/admin/staff";
+const positions = ["Phục vụ", "Bếp", "Thu ngân", "Lễ tân", "Quản lý ca", "Khác"];
 const freshForm = { fullname: "", username: "", email: "", phone: "", position: "", salary: "", password: "", status: "ACTIVE" };
 const inputStyle = "mt-1 min-h-11 w-full rounded-lg border border-[#cdbda9] bg-white px-3 py-2";
 const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#963b1c] px-4 font-semibold text-white hover:bg-[#762d14] disabled:opacity-60";
@@ -112,9 +113,14 @@ function StaffEditor({ staff, onClose, onSave }) {
 
   function save(event) {
     event.preventDefault();
+    const hourlySalary = Number(String(form.salary).replace(",", "."));
+    if (!Number.isFinite(hourlySalary) || hourlySalary <= 0) {
+      setError("Vui lòng nhập lương theo giờ lớn hơn 0.");
+      return;
+    }
     void run(async () => {
-      const { fullname, username, email, position, salary, status, password, phone } = form;
-      const account = { fullname: fullname.trim(), username: username.trim(), email: email.trim(), position: position.trim(), salary: Number(salary) };
+      const { fullname, username, email, position, status, password, phone } = form;
+      const account = { fullname: fullname.trim(), username: username.trim(), email: email.trim(), position: position.trim(), salary: hourlySalary };
       if (editing) {
         await authAPI.put(`${STAFF_URL}/${staff.staff_id}`, { ...account, status });
       } else {
@@ -150,20 +156,29 @@ function StaffEditor({ staff, onClose, onSave }) {
   return (
     <Dialog title={editing ? "Sửa nhân viên" : "Thêm nhân viên"} onClose={() => !busy && onClose()}>
       <form id="staff-form" onSubmit={save} className="grid gap-4 sm:grid-cols-2">
-        <label className="text-sm font-semibold">Họ và tên
+        <label className="text-sm font-semibold sm:col-span-2">Họ và tên
           <input required maxLength={255} className={inputStyle} value={form.fullname} onChange={(e) => setField("fullname", e.target.value)} />
         </label>
         <label className="text-sm font-semibold">Tên đăng nhập
           <input autoComplete="off" required minLength={3} maxLength={50} className={inputStyle} value={form.username} onChange={(e) => setField("username", e.target.value)} />
         </label>
+        {!editing && (
+          <label className="text-sm font-semibold">Mật khẩu
+              <input required type="password" autoComplete="new-password" minLength={8} maxLength={72} className={inputStyle} value={form.password} onChange={(e) => setField("password", e.target.value)} />
+            </label>
+        )}
         <label className="text-sm font-semibold">Địa chỉ thư điện tử
           <input required type="email" maxLength={255} className={inputStyle} value={form.email} onChange={(e) => setField("email", e.target.value)} />
         </label>
         <label className="text-sm font-semibold">Chức vụ
-          <input required className={inputStyle} value={form.position} onChange={(e) => setField("position", e.target.value)} />
+          <select required className={inputStyle} value={form.position} onChange={(e) => setField("position", e.target.value)}>
+            <option value="">Chọn chức vụ</option>
+            {form.position && !positions.includes(form.position) && <option>{form.position}</option>}
+            {positions.map((position) => <option key={position}>{position}</option>)}
+          </select>
         </label>
         <label className="text-sm font-semibold">Lương theo giờ (đồng)
-          <input required type="number" min="1" step="any" className={inputStyle} value={form.salary} onChange={(e) => setField("salary", e.target.value)} />
+          <input required type="text" inputMode="decimal" pattern="[0-9]+([.,][0-9]+)?" className={inputStyle} value={form.salary} onChange={(e) => setField("salary", e.target.value)} />
         </label>
         {editing ? (
           <label className="text-sm font-semibold">Trạng thái
@@ -175,9 +190,6 @@ function StaffEditor({ staff, onClose, onSave }) {
           <>
             <label className="text-sm font-semibold">Số điện thoại
               <input type="tel" className={inputStyle} value={form.phone} onChange={(e) => setField("phone", e.target.value)} />
-            </label>
-            <label className="text-sm font-semibold sm:col-span-2">Mật khẩu
-              <input required type="password" autoComplete="new-password" minLength={8} maxLength={72} className={inputStyle} value={form.password} onChange={(e) => setField("password", e.target.value)} />
             </label>
             <div className="grid gap-2 sm:col-span-2">
               <label className="cursor-pointer rounded-lg border border-[#decbb6] px-3 py-3 text-sm font-medium focus-within:outline">
@@ -223,9 +235,13 @@ function AttendanceDetails({ selected, staffList, onClose }) {
   const [records, setRecords] = useState(null);
   const [month, setMonth] = useState("");
   const [error, setError] = useState("");
-  const selectedId = selected?.staff_id;
+  const [employeeId, setEmployeeId] = useState(() => selected?.staff_id ?? staffList[0]?.staff_id ?? "");
+  const employee = staffList.find((item) => String(item.staff_id) === String(employeeId));
+  const selectedId = employeeId;
   useEffect(() => {
     let cancelled = false;
+    setRecords(null);
+    setError("");
     const attendance = selectedId
       ? authAPI.get(`${STAFF_URL}/${selectedId}/attendance`).then(({ data }) => data).catch(() => null)
       : Promise.resolve([]);
@@ -239,22 +255,30 @@ function AttendanceDetails({ selected, staffList, onClose }) {
   }, [selectedId]);
 
   const salaryRows = (records?.salaries ?? []).filter((row) => {
-    const id = row.staff?.staffId ?? row.staff?.staff_id ?? row.staffId;
+    const id = row.staff?.staffId ?? row.staff?.staff_id ?? row.staffId ?? row.staff_id;
     return (!selectedId || Number(id) === Number(selectedId)) && (!month || row.monthYear?.startsWith(month));
   });
-  const staffName = (row) => row.staff?.fullname || staffList.find((item) => item.staff_id === row.staffId)?.fullname || absent;
+  const staffName = (row) => row.staffName || row.staff?.fullname || staffList.find((item) => Number(item.staff_id) === Number(row.staffId ?? row.staff_id))?.fullname || absent;
   return (
     <Dialog title={selected ? `Chấm công · ${selected.fullname}` : "Chấm công và lương nhân viên"} onClose={onClose} wide>
-      {selected && (
+      {!selected && (
+        <label className="mb-4 block text-sm font-semibold">Nhân viên
+          <select className={inputStyle} value={employeeId} onChange={(event) => setEmployeeId(event.target.value)}>
+            {!staffList.length && <option value="">Chưa có nhân viên</option>}
+            {staffList.map((item) => <option value={item.staff_id} key={item.staff_id}>{item.fullname}</option>)}
+          </select>
+        </label>
+      )}
+      {employee && (
         <dl className="mb-4 grid grid-cols-2 gap-3 rounded-lg bg-[#fffbf5] p-4 text-sm sm:grid-cols-3">
           <div><dt>Mã nhân viên</dt><dd className="font-semibold">#{selectedId}</dd></div>
-          <div><dt>Chức vụ</dt><dd className="font-semibold">{selected.position || absent}</dd></div>
-          <div><dt>Ảnh chấm công</dt><dd className="font-semibold">{selected.hasFaceImage ? "Đã đăng ký" : "Chưa đăng ký"}</dd></div>
+          <div><dt>Chức vụ</dt><dd className="font-semibold">{employee.position || absent}</dd></div>
+          <div><dt>Ảnh chấm công</dt><dd className="font-semibold">{employee.hasFaceImage ? "Đã đăng ký" : "Chưa đăng ký"}</dd></div>
         </dl>
       )}
       {!records && <p role="status">Đang tải dữ liệu chấm công…</p>}
       {error && <p role="alert" className="text-red-800">{error}</p>}
-      {records && selected && (
+      {records && employee && (
         <section>
           <h3 className="mb-2 font-semibold">Lịch sử chấm công</h3>
           {records.timekeeping.length ? (
@@ -347,7 +371,7 @@ export default function StaffManagement() {
         <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold text-[#39281e]">Nhân viên</h1>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondary} onClick={() => setAttendance({})}><FiClock aria-hidden="true" /> Chấm công và lương</button>
+            <button type="button" disabled={loading} className={secondary} onClick={() => setAttendance({})}><FiClock aria-hidden="true" /> Chấm công và lương</button>
             <button type="button" className={primary} onClick={() => setEditor({})}><FiPlus aria-hidden="true" /> Thêm nhân viên mới</button>
           </div>
         </header>

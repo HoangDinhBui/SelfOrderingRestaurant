@@ -20,6 +20,8 @@ test("Thống kê nhân viên đọc đúng mã, lương và giờ làm theo th�
   await expect(row.getByRole("cell", { name: "12", exact: true })).toBeVisible();
   await expect(row).toContainText("3.000.000");
   await expect(row).toContainText("100 giờ");
+  await page.getByLabel("Tháng thống kê").fill("2025-02");
+  await expect(page.getByLabel("Tháng thống kê")).toHaveValue("2025-02");
 });
 
 for (const role of ["ADMIN", "STAFF"]) {
