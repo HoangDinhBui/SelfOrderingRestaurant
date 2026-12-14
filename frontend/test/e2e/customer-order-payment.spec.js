@@ -7,11 +7,11 @@ test.describe("Khách hàng - Thực đơn, Giỏ hàng & Thanh toán (SR_003 - 
     await installApiMocks(page);
   });
 
-  test("SR_003: Thực đơn lọc danh mục, ẩn món thiếu nguyên liệu và tìm kiếm", async ({ page }) => {
+  test("SR_003: Thực đơn lọc danh mục, ẩn món ngừng bán và tìm kiếm", async ({ page }) => {
     await allure.feature("SR_003 - Menu & Search");
     await allure.severity("critical");
 
-    await runStep("Mở thực đơn Bàn 5 và kiểm tra lọc kho nguyên liệu", async () => {
+    await runStep("Mở thực đơn Bàn 5 và kiểm tra trạng thái bán", async () => {
       await page.goto("/menu_cus?tableNumber=5");
       await expect(page.getByText("Phở bò đặc biệt")).toBeVisible();
       await expect(page.getByText("Trà đào cam sả")).toBeVisible();
@@ -169,7 +169,10 @@ test.describe("Khách hàng - Thực đơn, Giỏ hàng & Thanh toán (SR_003 - 
         status: 200,
         contentType: "application/json",
         body: JSON.stringify({
-          paymentUrl: "http://127.0.0.1:4173/payment_cus?orderId=501&vnp_ResponseCode=00&vnp_TransactionStatus=00&vnp_TxnRef=TXN501",
+          paymentUrl: new URL(
+            "/payment_cus?orderId=501&vnp_ResponseCode=00&vnp_TransactionStatus=00&vnp_TxnRef=TXN501",
+            page.url(),
+          ).href,
         }),
       });
     });

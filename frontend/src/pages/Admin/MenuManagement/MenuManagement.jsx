@@ -1,1046 +1,225 @@
-import React, { useState, useEffect } from "react";
-import axios from "axios";
+import { useEffect, useState } from "react";
+import { FiEdit2, FiPlus, FiSearch, FiTrash2 } from "react-icons/fi";
 import MenuBar from "../../../components/layout/MenuBar";
+import { authAPI } from "../../../axiosConfig";
+import { formatVnd } from "../../../utils/reservation";
 
-import { BACKEND_URL } from "../../../config";
-// Cấu hình Axios
-const API_BASE_URL = BACKEND_URL;
-const api = axios.create({
-  baseURL: API_BASE_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
+const statusLabels = { AVAILABLE: "Đang bán", UNAVAILABLE: "Ngừng bán" };
+const emptyDish = { name: "", price: "", categoryId: "", description: "", status: "AVAILABLE", image: null };
+const fieldStyle = "mt-1 min-h-11 w-full rounded-lg border border-[#cdbda9] bg-white px-3 py-2";
+const primaryButton = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#963b1c] px-4 font-semibold text-white hover:bg-[#762d14] disabled:opacity-60";
 
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("accessToken");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-const MenuManagementAdmin = () => {
+export default function MenuManagementAdmin() {
   const [dishes, setDishes] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filteredDishes, setFilteredDishes] = useState([]);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [newDish, setNewDish] = useState({
-    name: "",
-    price: "",
-    category: "Appetizers",
-    description: "",
-    image: null,
-  });
-  const [errorMessage, setErrorMessage] = useState("");
-  const [showSuccessPopup, setShowSuccessPopup] = useState(false);
-  const [showDeletePopup, setShowDeletePopup] = useState(false);
-  const [dishToDelete, setDishToDelete] = useState(null);
-  const [showEditForm, setShowEditForm] = useState(false);
-  const [dishToEdit, setDishToEdit] = useState(null);
-  const [hasAdminAccess, setHasAdminAccess] = useState(true);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [editor, setEditor] = useState(null);
+  const [toDelete, setToDelete] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    const userType = localStorage.getItem("userType");
-    const accessToken = localStorage.getItem("accessToken");
-
-    if (accessToken) {
-      try {
-        const payload = JSON.parse(atob(accessToken.split(".")[1]));
-        const currentTime = Math.floor(Date.now() / 1000);
-        if (payload.exp < currentTime) {
-          setErrorMessage("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
-          setHasAdminAccess(false);
-          localStorage.removeItem("accessToken");
-          localStorage.removeItem("userType");
-          window.location.href = "/login";
-          return;
-        }
-      } catch (e) {
-        console.error("Error decoding token:", e);
-        setErrorMessage("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
-        setHasAdminAccess(false);
-        return;
-      }
-    }
-
-    if (!userType || userType.toUpperCase() !== "ADMIN") {
-      setHasAdminAccess(false);
-      setErrorMessage(
-        "Không có quyền truy cập: trang này dành cho quản trị viên."
-      );
-      return;
-    }
-
-    fetchDishes();
-    fetchCategories();
-  }, []);
-
-  const fetchDishes = async () => {
+  async function loadMenu() {
+    setLoading(true);
+    setLoadError("");
     try {
-      const response = await api.get("/api/dishes");
-      setDishes(response.data);
-      setFilteredDishes(response.data);
-    } catch (error) {
-      console.error("Error fetching dishes:", error.response?.data);
-      handleApiError(error);
+      const [dishResult, categoryResult] = await Promise.all([
+        authAPI.get("/api/dishes"), authAPI.get("/api/categories"),
+      ]);
+      setDishes(dishResult.data);
+      setCategories(categoryResult.data.map((category) => ({
+        id: category.id ?? category.categoryId,
+        name: category.name ?? category.categoryName,
+      })));
+    } catch {
+      setLoadError("Không tải được thực đơn hoặc danh mục. Vui lòng thử lại.");
+    } finally {
+      setLoading(false);
     }
-  };
+  }
 
-  const fetchCategories = async () => {
-    try {
-      const response = await api.get("/api/categories");
-      setCategories(response.data);
-    } catch (error) {
-      console.error("Error fetching categories:", error.response?.data);
-      handleApiError(error);
-    }
-  };
+  useEffect(() => { void loadMenu(); }, []);
 
-  const handleApiError = (error) => {
-    let errorMessage = "Đã có lỗi xảy ra. Vui lòng thử lại.";
-    if (error.response) {
-      console.error("API Error:", {
-        status: error.response.status,
-        data: error.response.data,
-        headers: error.response.headers,
-      });
-      if (error.response.status === 401) {
-        errorMessage = "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("userType");
-        window.location.href = "/login";
-      } else if (error.response.status === 403) {
-        errorMessage = "Access Denied: You need ADMIN privileges.";
-        setHasAdminAccess(false);
-      } else if (error.response.status === 500) {
-        errorMessage =
-          error.response.data.message ||
-          "Lỗi máy chủ. Vui lòng thử lại.";
-      } else {
-        errorMessage = error.response.data?.message || errorMessage;
-      }
-    } else {
-      console.error("Network Error:", error.message);
-    }
-    setErrorMessage(errorMessage);
-  };
+  const visibleDishes = dishes.filter((dish) =>
+    dish.dishName.toLocaleLowerCase("vi").includes(search.trim().toLocaleLowerCase("vi")) &&
+    (!statusFilter || dish.status === statusFilter)
+  );
 
-  const handleSearch = (event) => {
-    if (event.key === "Enter") {
-      if (searchTerm.trim() === "") {
-        setFilteredDishes(dishes);
-      } else {
-        const filtered = dishes.filter((dish) =>
-          dish.dishName.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-        setFilteredDishes(filtered);
-      }
-    }
-  };
-
-  const validateAndAddDish = async () => {
-    if (
-      !newDish.name ||
-      !newDish.price ||
-      !newDish.description ||
-      !newDish.image
-    ) {
-      setErrorMessage("Vui lòng điền đầy đủ thông tin!");
-      return;
-    }
-
-    if (isNaN(parseFloat(newDish.price))) {
-      setErrorMessage("Giá phải là số hợp lệ!");
-      return;
-    }
-
-    if (newDish.name.length > 100) {
-      setErrorMessage("Tên món phải dưới 100 ký tự!");
-      return;
-    }
-
-    const isDuplicate = dishes.some(
-      (dish) => dish.dishName.toLowerCase() === newDish.name.toLowerCase()
-    );
-    if (isDuplicate) {
-      setErrorMessage("Tên món đã tồn tại!");
-      return;
-    }
-
-    const category = categories.find((cat) => cat.name === newDish.category);
-    if (!category) {
-      setErrorMessage("Danh mục không hợp lệ!");
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append("name", newDish.name);
-    formData.append("price", parseFloat(newDish.price));
-    formData.append("categoryId", category.id);
-    formData.append("description", newDish.description);
-    formData.append("image", newDish.image);
-    formData.append("status", "AVAILABLE");
-
-    try {
-      await api.post("/api/admin/dishes", formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      });
-      setShowAddForm(false);
-      setNewDish({
-        name: "",
-        price: "",
-        category: "Appetizers",
-        description: "",
-        image: null,
-      });
-      setErrorMessage("");
-      setShowSuccessPopup(true);
-      setTimeout(() => setShowSuccessPopup(false), 2000);
-      fetchDishes();
-    } catch (error) {
-      console.error("Error adding dish:", error.response?.data);
-      handleApiError(error);
-    }
-  };
-
-  const handleEditDish = (dish) => {
-    setDishToEdit(dish);
-    setNewDish({
+  function openEditor(dish) {
+    setActionError("");
+    setNotice("");
+    setEditor(dish ? {
+      ...emptyDish,
+      id: dish.dishId,
       name: dish.dishName,
       price: dish.price,
-      category: dish.categoryName,
+      categoryId: dish.categoryId ?? categories.find((category) => category.name === dish.categoryName)?.id ?? "",
       description: dish.description || "",
-      image: null,
-    });
-    setShowEditForm(true);
-  };
+      status: dish.status,
+    } : { ...emptyDish, categoryId: categories[0]?.id ?? "" });
+  }
 
-  const confirmEditDish = async () => {
-    if (!newDish.name || !newDish.price || !newDish.description) {
-      setErrorMessage("Vui lòng nhập tên, giá và mô tả!");
+  async function saveDish(event) {
+    event.preventDefault();
+    if (saving) return;
+    if (!editor.name.trim() || !editor.description.trim()) {
+      setActionError("Vui lòng nhập tên và mô tả món.");
       return;
     }
-
-    if (isNaN(parseFloat(newDish.price))) {
-      setErrorMessage("Giá phải là số hợp lệ!");
+    if (!editor.id && !editor.image) {
+      setActionError("Vui lòng chọn ảnh cho món mới.");
       return;
     }
-
-    if (newDish.name.length > 100) {
-      setErrorMessage("Tên món phải dưới 100 ký tự!");
-      return;
-    }
-
-    const category = categories.find((cat) => cat.name === newDish.category);
-    if (!category || !category.id) {
-      setErrorMessage("Vui lòng chọn danh mục hợp lệ!");
-      return;
-    }
-
     const formData = new FormData();
-    formData.append("name", newDish.name);
-    formData.append("price", parseFloat(newDish.price));
-    formData.append("categoryId", category.id);
-    formData.append("description", newDish.description);
-    formData.append("status", "AVAILABLE");
-    if (newDish.image) {
-      formData.append("image", newDish.image);
+    for (const key of ["name", "price", "categoryId", "description", "status"]) {
+      formData.append(key, String(editor[key]).trim());
     }
-
+    if (editor.image) formData.append("image", editor.image);
+    setSaving(true);
+    setActionError("");
     try {
-      const response = await api.post(
-        `/api/admin/dishes/${dishToEdit.dishId}`,
-        formData,
-        {
-          headers: {
-            "Content-Type": "multipart/form-data",
-          },
-        }
-      );
-      setShowEditForm(false);
-      setNewDish({
-        name: "",
-        price: "",
-        category: "Appetizers",
-        description: "",
-        image: null,
-      });
-      setDishToEdit(null);
-      setErrorMessage("");
-      setShowSuccessPopup(true);
-      setTimeout(() => setShowSuccessPopup(false), 2000);
-      fetchDishes();
-    } catch (error) {
-      console.error("Error updating dish:", error.response?.data);
-      handleApiError(error);
+      const path = editor.id ? `/api/admin/dishes/${editor.id}` : "/api/admin/dishes";
+      const response = await authAPI.post(path, formData);
+      setNotice(response.data?.message || "Đã lưu món ăn.");
+      setEditor(null);
+      await loadMenu();
+    } catch {
+      setActionError("Không lưu được món. Vui lòng kiểm tra tên, giá, danh mục và ảnh rồi thử lại.");
+    } finally {
+      setSaving(false);
     }
-  };
+  }
 
-  const handleDeleteDish = (dish) => {
-    setDishToDelete(dish);
-    setShowDeletePopup(true);
-  };
-
-  const confirmDeleteDish = async () => {
+  async function deleteDish() {
+    if (saving) return;
+    setSaving(true);
+    setActionError("");
     try {
-      await api.delete(`/api/dishes/${dishToDelete.dishId}`);
-      setShowDeletePopup(false);
-      setDishToDelete(null);
-      setShowSuccessPopup(true);
-      setTimeout(() => setShowSuccessPopup(false), 2000);
-      fetchDishes();
-    } catch (error) {
-      console.error("Error deleting dish:", error.response?.data);
-      handleApiError(error);
+      await authAPI.delete(`/api/dishes/${toDelete.dishId}`);
+      setNotice("Đã xóa món ăn.");
+      setToDelete(null);
+      await loadMenu();
+    } catch {
+      setActionError("Không xóa được món ăn. Vui lòng thử lại.");
+    } finally {
+      setSaving(false);
     }
-  };
+  }
 
-  const styles = {
-    outerContainer: {
-      fontFamily: "inherit",
-      backgroundColor: "#FAF7F2",
-      minHeight: "calc(100vh - 64px)",
-      width: "100%",
-      display: "flex",
-      justifyContent: "center",
-      alignItems: "flex-start",
-      padding: "24px 16px",
-      boxSizing: "border-box",
-    },
-    innerContainer: {
-      backgroundColor: "#FFFDF8",
-      borderRadius: "16px",
-      padding: "24px",
-      boxShadow: "0 1px 3px rgba(51, 38, 29, 0.08)",
-      border: "1px solid #EADBC8",
-      width: "100%",
-      maxWidth: "1200px",
-      display: "flex",
-      flexDirection: "column",
-      boxSizing: "border-box",
-    },
-    title: {
-      textAlign: "center",
-      fontSize: "24px",
-      fontWeight: "bold",
-      marginBottom: "15px",
-    },
-    tableAndControls: {
-      display: "flex",
-      alignItems: "flex-start",
-      gap: "20px",
-      flex: 1,
-    },
-    searchAndButtonContainer: {
-      flex: 1,
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "flex-end",
-      gap: "10px",
-    },
-    searchRow: {
-      display: "flex",
-      flexDirection: "row",
-      alignItems: "center",
-      gap: "10px",
-    },
-    input: {
-      padding: "10px",
-      borderRadius: "10px",
-      border: "1px solid #EADBC8",
-      minHeight: "40px",
-      width: "200px",
-    },
-    chefMouseImage: {
-      marginTop: "55px",
-      width: "280px",
-      height: "400px",
-    },
-    tableContainer: {
-      flex: 3,
-      backgroundColor: "#F6EEE3",
-      borderRadius: "10px",
-      overflowY: "auto",
-      maxHeight: "500px",
-      width: "100%",
-    },
-    table: {
-      width: "100%",
-      borderCollapse: "collapse",
-      border: "2px solid #EADBC8",
-    },
-    thead: {
-      position: "sticky",
-      padding: "0 0 10px ",
-      top: 0,
-      zIndex: 2,
-      backgroundColor: "#F3E4D2",
-      border: "1px solid rgb(0, 0, 0)",
-    },
-    th: {
-      backgroundColor: "#F3E4D2",
-      fontWeight: "bold",
-      border: "1px solid #dddddd",
-      padding: "10px",
-      textAlign: "center",
-    },
-    td: {
-      border: "1px solid #EADBC8",
-      padding: "10px",
-      textAlign: "center",
-    },
-    price: {
-      color: "#C2410C",
-      fontWeight: "bold",
-    },
-    oddRow: {
-      backgroundColor: "#F6EEE3",
-    },
-    evenRow: {
-      backgroundColor: "#FFFFFF",
-    },
-    overlay: {
-      position: "fixed",
-      top: 0,
-      left: 0,
-      width: "100%",
-      height: "100vh",
-      backgroundColor: "rgba(0, 0, 0, 0.5)",
-      zIndex: 999,
-    },
-    addFormContainer: {
-      position: "fixed",
-      top: "50%",
-      left: "50%",
-      transform: "translate(-50%, -50%)",
-      backgroundColor: "#fff",
-      padding: "20px",
-      borderRadius: "10px",
-      boxShadow: "0 4px 8px rgba(0, 0, 0, 0.2)",
-      zIndex: 1000,
-      width: "650px",
-      maxWidth: "90%",
-      height: "auto",
-      maxHeight: "90vh",
-      overflowY: "auto",
-    },
-    addFormTitle: {
-      fontSize: "24px",
-      fontWeight: "bold",
-      marginBottom: "15px",
-      textAlign: "center",
-    },
-    addForm: {
-      display: "flex",
-      flexDirection: "column",
-      gap: "10px",
-    },
-    addButton: {
-      padding: "10px 20px",
-      backgroundColor: "#C2410C",
-      color: "white",
-      border: "none",
-      borderRadius: "10px",
-      fontWeight: 600,
-      minHeight: "40px",
-      cursor: "pointer",
-    },
-    cancelButton: {
-      padding: "10px 20px",
-      backgroundColor: "#FFFFFF",
-      color: "#33261D",
-      border: "1px solid #EADBC8",
-      borderRadius: "10px",
-      fontWeight: 600,
-      minHeight: "40px",
-      cursor: "pointer",
-    },
-    addFormContent: {
-      display: "flex",
-      gap: "20px",
-    },
-    formFields: {
-      flex: "1",
-      display: "flex",
-      flexDirection: "column",
-      gap: "10px",
-    },
-    actionButtons: {
-      display: "flex",
-      justifyContent: "flex-end",
-      gap: "10px",
-      marginTop: "20px",
-    },
-    imageUploadContainer: {
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      gap: "10px",
-      cursor: "pointer",
-      position: "relative",
-    },
-    imageUploadSection: {
-      flex: "0 0 40%",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: "10px",
-      border: "1px solid #ddd",
-      borderRadius: "10px",
-      padding: "20px",
-      backgroundColor: "#f9f9f9",
-    },
-    imagePreview: {
-      width: "250px",
-      height: "250px",
-      border: "1px solid #ddd",
-      borderRadius: "10px",
-      overflow: "hidden",
-      display: "flex",
-      justifyContent: "center",
-      alignItems: "center",
-      backgroundColor: "#fff",
-    },
-    image: {
-      width: "100%",
-      height: "100%",
-      objectFit: "cover",
-    },
-    placeholderText: {
-      fontSize: "14px",
-      color: "#aaa",
-      textAlign: "center",
-      padding: "10px",
-    },
-    fileInput: {
-      position: "absolute",
-      top: 0,
-      left: 0,
-      width: "100%",
-      height: "100%",
-      opacity: 0,
-      cursor: "pointer",
-    },
-    imageNote: {
-      fontSize: "12px",
-      color: "#555",
-      textAlign: "center",
-      marginTop: "10px",
-    },
-    formLabel: {
-      fontSize: "14px",
-      fontWeight: "bold",
-      display: "flex",
-      gap: "5px",
-    },
-    requiredMark: {
-      color: "#C2410C",
-      marginLeft: "5px",
-    },
-    inputField: {
-      padding: "10px",
-      borderRadius: "10px",
-      border: "1px solid #EADBC8",
-      minHeight: "40px",
-      fontSize: "14px",
-      width: "100%",
-      maxWidth: "300px",
-    },
-    selectField: {
-      padding: "10px",
-      borderRadius: "10px",
-      border: "1px solid #EADBC8",
-      minHeight: "40px",
-      fontSize: "14px",
-      width: "100%",
-      maxWidth: "300px",
-    },
-    textareaField: {
-      padding: "10px",
-      borderRadius: "10px",
-      border: "1px solid #EADBC8",
-      minHeight: "40px",
-      fontSize: "14px",
-      width: "100%",
-      maxWidth: "300px",
-      height: "80px",
-      resize: "none",
-    },
-    successPopup: {
-      position: "fixed",
-      width: "250px",
-      height: "200px",
-      top: "50%",
-      left: "50%",
-      transform: "translate(-50%, -50%)",
-      backgroundColor: "#fff",
-      padding: "20px",
-      borderRadius: "10px",
-      boxShadow: "0 4px 8px rgba(0, 0, 0, 0.2)",
-      textAlign: "center",
-      zIndex: 1001,
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    successIcon: {
-      fontSize: "24px",
-      color: "#4CAF50",
-      marginTop: "10px",
-    },
-    successImage: {
-      width: "100px",
-      height: "auto",
-    },
-    successText: {
-      fontSize: "18px",
-      fontWeight: "bold",
-      marginBottom: "5px",
-    },
-    errorText: {
-      color: "#C2410C",
-      fontSize: "14px",
-      marginBottom: "10px",
-      textAlign: "center",
-    },
-    errorContainer: {
-      textAlign: "center",
-      padding: "20px",
-      color: "#C2410C",
-      fontSize: "16px",
-      fontWeight: "bold",
-    },
-    actionButtonContainer: {
-      display: "flex",
-      flexDirection: "row",
-      justifyContent: "center",
-      gap: "10px",
-    },
-    actionButton: {
-      padding: "6px 12px",
-      fontSize: "16px",
-      border: "1px solid #EADBC8",
-      borderRadius: "5px",
-      backgroundColor: "#fff",
-      cursor: "pointer",
-      transition: "background-color 0.2s",
-    },
-    editButton: {
-      color: "#4CAF50",
-    },
-    deleteButton: {
-      color: "#C2410C",
-    },
-  };
+  function updateField(key, value) {
+    setEditor((previous) => ({ ...previous, [key]: value }));
+  }
 
   return (
     <>
       <MenuBar title="Quản lý thực đơn" />
-      <div style={styles.outerContainer}>
-        <div style={styles.innerContainer}>
-          <h1 style={styles.title}>Thực đơn</h1>
-          {errorMessage && (
-            <div style={styles.errorContainer}>
-              {errorMessage}
-              <button
-                style={{ ...styles.cancelButton, marginTop: "10px" }}
-                onClick={() => {
-                  localStorage.removeItem("accessToken");
-                  localStorage.removeItem("userType");
-                  window.location.href = "/login";
-                }}
-              >
-                Đăng xuất
-              </button>
-            </div>
-          )}
-          {hasAdminAccess && !errorMessage && (
-            <div style={styles.tableAndControls}>
-              <div style={styles.tableContainer}>
-                <table style={styles.table}>
-                  <thead style={styles.thead}>
-                    <tr>
-                      <th style={styles.th}>Tên</th>
-                      <th style={styles.th}>ID</th>
-                      <th style={styles.th}>Giá</th>
-                      <th style={styles.th}>Danh mục</th>
-                      <th style={styles.th}>Mô tả</th>
-                      <th style={styles.th}>Trạng thái</th>
-                      <th style={styles.th}>Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredDishes.map((dish, index) => (
-                      <tr
-                        key={dish.dishId}
-                        style={index % 2 === 0 ? styles.evenRow : styles.oddRow}
-                      >
-                        <td style={styles.td}>
-                          <div
-                            style={{ display: "flex", alignItems: "center" }}
-                          >
-                            <img
-                              src={
-                                dish.imageUrl ||
-                                "/img/placeholder.jpg"
-                              }
-                              alt={dish.dishName}
-                              style={{
-                                width: "50px",
-                                height: "50px",
-                                borderRadius: "5px",
-                                marginRight: "10px",
-                              }}
-                            />
-                            {dish.dishName}
-                          </div>
-                        </td>
-                        <td style={styles.td}>{dish.dishId}</td>
-                        <td style={{ ...styles.td, ...styles.price }}>
-                          {dish.price} VND
-                        </td>
-                        <td style={styles.td}>{dish.categoryName}</td>
-                        <td style={styles.td}>
-                          {dish.description || "Chưa có mô tả"}
-                        </td>
-                        <td style={styles.td}>{dish.status || "N/A"}</td>{" "}
-                        {/* Thêm dữ liệu Status */}
-                        <td style={styles.td}>
-                          <div style={styles.actionButtonContainer}>
-                            <button
-                              style={{
-                                ...styles.actionButton,
-                                ...styles.editButton,
-                              }}
-                              onClick={() => handleEditDish(dish)}
-                            >
-                              <i className="fa-regular fa-pen-to-square" aria-hidden="true" />
-                            </button>
-                            <button
-                              style={{
-                                ...styles.actionButton,
-                                ...styles.deleteButton,
-                              }}
-                              onClick={() => handleDeleteDish(dish)}
-                            >
-                              <i className="fa-regular fa-trash-can" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div style={styles.searchAndButtonContainer}>
-                <div style={styles.searchRow}>
-                  <input
-                    type="text"
-                    placeholder="Tìm kiếm..."
-                    style={styles.input}
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    onKeyDown={handleSearch}
-                  />
-                  <button
-                    style={styles.addButton}
-                    onClick={() => setShowAddForm(true)}
-                  >
-                    +
-                  </button>
-                </div>
-                <img
-                  src="/img/chefmouse.png"
-                  alt="Đầu bếp"
-                  style={styles.chefMouseImage}
-                />
-              </div>
-            </div>
-          )}
-
-          {showAddForm && hasAdminAccess && (
-            <>
-              <div
-                style={styles.overlay}
-                onClick={() => setShowAddForm(false)}
-              ></div>
-              <div style={styles.addFormContainer}>
-                <h2 style={styles.addFormTitle}>Thêm món</h2>
-                <div style={styles.addForm}>
-                  <div style={styles.addFormContent}>
-                    <div style={styles.imageUploadSection}>
-                      <label style={styles.imageUploadContainer}>
-                        <div style={styles.imagePreview}>
-                          {newDish.image ? (
-                            <img
-                              src={URL.createObjectURL(newDish.image)}
-                              alt="Xem trước món"
-                              style={styles.image}
-                            />
-                          ) : (
-                            <div style={styles.placeholderText}>
-                              Chọn ảnh định dạng .jpg, .jpeg, .png, .gif
-                            </div>
-                          )}
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          style={styles.fileInput}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, image: e.target.files[0] })
-                          }
-                        />
-                      </label>
-                      <p style={styles.imageNote}>
-                        Chọn ảnh định dạng .jpg, .jpeg, .png, .gif
-                      </p>
-                    </div>
-                    <div style={styles.formFields}>
-                      <label style={styles.formLabel}>
-                        Tên <span style={styles.requiredMark}>(*)</span>:
-                        <input
-                          type="text"
-                          value={newDish.name}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, name: e.target.value })
-                          }
-                          style={styles.inputField}
-                        />
-                      </label>
-                      <label style={styles.formLabel}>
-                        Giá <span style={styles.requiredMark}>(*)</span>:
-                        <input
-                          type="text"
-                          value={newDish.price}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, price: e.target.value })
-                          }
-                          style={styles.inputField}
-                        />
-                      </label>
-                      <label style={styles.formLabel}>
-                        Danh mục <span style={styles.requiredMark}>(*)</span>:
-                        <select
-                          value={newDish.category}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, category: e.target.value })
-                          }
-                          style={styles.selectField}
-                        >
-                          {categories.map((category) => (
-                            <option key={category.id} value={category.name}>
-                              {category.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label style={styles.formLabel}>
-                        Mô tả <span style={styles.requiredMark}>(*)</span>
-                        :
-                        <textarea
-                          value={newDish.description}
-                          onChange={(e) =>
-                            setNewDish({
-                              ...newDish,
-                              description: e.target.value,
-                            })
-                          }
-                          style={styles.textareaField}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  {errorMessage && (
-                    <p style={styles.errorText}>{errorMessage}</p>
-                  )}
-                  <div style={styles.actionButtons}>
-                    <button
-                      onClick={validateAndAddDish}
-                      style={styles.addButton}
-                    >
-                      Thêm
-                    </button>
-                    <button
-                      onClick={() => setShowAddForm(false)}
-                      style={styles.cancelButton}
-                    >
-                      Hủy
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {showEditForm && hasAdminAccess && (
-            <>
-              <div
-                style={styles.overlay}
-                onClick={() => setShowEditForm(false)}
-              ></div>
-              <div style={styles.addFormContainer}>
-                <h2 style={styles.addFormTitle}>Sửa món</h2>
-                <div style={styles.addForm}>
-                  <div style={styles.addFormContent}>
-                    <div style={styles.imageUploadSection}>
-                      <label style={styles.imageUploadContainer}>
-                        <div style={styles.imagePreview}>
-                          {newDish.image ? (
-                            <img
-                              src={URL.createObjectURL(newDish.image)}
-                              alt="Xem trước món"
-                              style={styles.image}
-                            />
-                          ) : dishToEdit.imageUrl ? (
-                            <img
-                              src={dishToEdit.imageUrl}
-                              alt="Xem trước món"
-                              style={styles.image}
-                            />
-                          ) : (
-                            <div style={styles.placeholderText}>
-                              Chọn ảnh định dạng .jpg, .jpeg, .png, .gif
-                            </div>
-                          )}
-                        </div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          style={styles.fileInput}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, image: e.target.files[0] })
-                          }
-                        />
-                      </label>
-                      <p style={styles.imageNote}>
-                        Chọn ảnh định dạng .jpg, .jpeg, .png, .gif
-                      </p>
-                    </div>
-                    <div style={styles.formFields}>
-                      <label style={styles.formLabel}>
-                        Tên <span style={styles.requiredMark}>(*)</span>:
-                        <input
-                          type="text"
-                          value={newDish.name}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, name: e.target.value })
-                          }
-                          style={styles.inputField}
-                        />
-                      </label>
-                      <label style={styles.formLabel}>
-                        Giá <span style={styles.requiredMark}>(*)</span>:
-                        <input
-                          type="text"
-                          value={newDish.price}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, price: e.target.value })
-                          }
-                          style={styles.inputField}
-                        />
-                      </label>
-                      <label style={styles.formLabel}>
-                        Danh mục <span style={styles.requiredMark}>(*)</span>:
-                        <select
-                          value={newDish.category}
-                          onChange={(e) =>
-                            setNewDish({ ...newDish, category: e.target.value })
-                          }
-                          style={styles.selectField}
-                        >
-                          {categories.map((category) => (
-                            <option key={category.id} value={category.name}>
-                              {category.name}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label style={styles.formLabel}>
-                        Mô tả <span style={styles.requiredMark}>(*)</span>
-                        :
-                        <textarea
-                          value={newDish.description}
-                          onChange={(e) =>
-                            setNewDish({
-                              ...newDish,
-                              description: e.target.value,
-                            })
-                          }
-                          style={styles.textareaField}
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  {errorMessage && (
-                    <p style={styles.errorText}>{errorMessage}</p>
-                  )}
-                  <div style={styles.actionButtons}>
-                    <button onClick={confirmEditDish} style={styles.addButton}>
-                      Lưu
-                    </button>
-                    <button
-                      onClick={() => setShowEditForm(false)}
-                      style={styles.cancelButton}
-                    >
-                      Hủy
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {showSuccessPopup && (
-            <div style={styles.successPopup}>
-              <img
-                src="/img/logoremovebg.png"
-                alt="Bon Appétit"
-                style={styles.successImage}
-              />
-              <p>
-                <b>Thành công</b>
-              </p>
-              <div style={styles.successIcon}>✔</div>
-            </div>
-          )}
-
-          {showDeletePopup && hasAdminAccess && (
-            <div style={styles.successPopup}>
-              <img
-                src="/img/logoremovebg.png"
-                alt="Bon Appétit"
-                style={styles.successImage}
-              />
-              <p>
-                <b>Bạn có chắc chắn?</b>
-              </p>
-              <div style={styles.actionButtons}>
-                <button onClick={confirmDeleteDish} style={styles.addButton}>
-                  Có
-                </button>
-                <button
-                  onClick={() => setShowDeletePopup(false)}
-                  style={styles.cancelButton}
-                >
-                  Không
-                </button>
-              </div>
-            </div>
-          )}
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-3xl font-bold text-[#39281e]">Thực đơn</h1>
+          <button type="button" disabled={loading || Boolean(loadError)} className={primaryButton}
+            onClick={() => openEditor(null)}><FiPlus aria-hidden="true" /> Thêm món</button>
+        </header>
+        {notice && <p role="status" className="mb-4 rounded-lg bg-emerald-100 px-4 py-3 text-emerald-900">{notice}</p>}
+        {loadError && <p role="alert" className="mb-4 text-red-800">{loadError} <button type="button" className="underline" onClick={loadMenu}>Thử lại</button></p>}
+        <div className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border border-[#ead8c3] bg-[#fffbf5] p-4">
+          <label className="min-w-0 grow text-sm font-semibold sm:max-w-sm">
+            <span className="flex items-center gap-2"><FiSearch aria-hidden="true" /> Tìm món</span>
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)}
+              className={fieldStyle} placeholder="Tìm theo tên món" />
+          </label>
+          <label className="text-sm font-semibold">Trạng thái
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={fieldStyle}>
+              <option value="">Tất cả</option>
+              {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
         </div>
-      </div>
+        {loading && <p role="status">Đang tải thực đơn…</p>}
+        {!loading && !loadError && visibleDishes.length === 0 && <p>Không tìm thấy món phù hợp.</p>}
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {visibleDishes.map((dish) => (
+            <article key={dish.dishId} className="flex flex-col overflow-hidden rounded-2xl border border-[#ead8c3] bg-white shadow-sm">
+              <img src={dish.imageUrl || "/img/placeholder.jpg"} alt="" loading="lazy" className="h-40 w-full bg-[#f7eee2] object-cover" />
+              <div className="flex grow flex-col gap-2 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[#705644]">{dish.categoryName}</span>
+                  <span className={`rounded-full px-2.5 py-1 font-semibold ${dish.status === "AVAILABLE" ? "bg-emerald-100 text-emerald-900" : "bg-[#f6ede3] text-[#684833]"}`}>
+                    {statusLabels[dish.status] || "Chưa rõ"}
+                  </span>
+                </div>
+                <h2 className="text-lg font-bold">{dish.dishName}</h2>
+                {dish.description && <p className="text-sm text-[#705644]">{dish.description}</p>}
+                <div className="mt-auto flex items-center justify-between gap-2 pt-2">
+                  <span className="font-bold text-[#963b1c]">{formatVnd(dish.price)}</span>
+                  <div className="flex gap-1">
+                    <button type="button" onClick={() => openEditor(dish)} aria-label={`Sửa món ${dish.dishName}`} className="grid size-11 place-items-center rounded-lg border hover:bg-[#fffbf5]"><FiEdit2 aria-hidden="true" /></button>
+                    <button type="button" aria-label={`Xóa món ${dish.dishName}`} className="grid size-11 place-items-center rounded-lg border text-red-800 hover:bg-red-50"
+                      onClick={() => { setToDelete(dish); setActionError(""); setNotice(""); }}><FiTrash2 aria-hidden="true" /></button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </main>
+      {editor && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+          <form onSubmit={saveDish} role="dialog" aria-modal="true" aria-labelledby="dish-form-title"
+            className="grid max-h-[90vh] w-full max-w-lg gap-3 overflow-auto rounded-2xl bg-white p-5 shadow-xl sm:p-7">
+            <h2 id="dish-form-title" className="text-xl font-bold">{editor.id ? "Sửa món" : "Thêm món"}</h2>
+            <label className="text-sm font-semibold">Tên món
+              <input required maxLength={100} value={editor.name} onChange={(e) => updateField("name", e.target.value)} className={fieldStyle} />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-sm font-semibold">Giá bán (đồng)
+                <input required type="number" min="1" step="1" value={editor.price} onChange={(e) => updateField("price", e.target.value)} className={fieldStyle} />
+              </label>
+              <label className="text-sm font-semibold">Danh mục
+                <select required value={editor.categoryId} onChange={(e) => updateField("categoryId", e.target.value)} className={fieldStyle}>
+                  <option value="">Chọn danh mục</option>
+                  {categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
+                </select>
+              </label>
+            </div>
+            <label className="text-sm font-semibold">Trạng thái
+              <select required value={editor.status} onChange={(e) => updateField("status", e.target.value)} className={fieldStyle}>
+                {Object.entries(statusLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Mô tả
+              <textarea required rows={3} value={editor.description} onChange={(e) => updateField("description", e.target.value)} className={fieldStyle} />
+            </label>
+            <label className="text-sm font-semibold">Ảnh món
+              <span className="relative mt-1 flex min-h-11 items-center gap-3 rounded-lg border border-[#cdbda9] px-3 focus-within:outline focus-within:outline-[#963b1c]">
+                <input type="file" accept="image/*" onChange={(e) => updateField("image", e.target.files[0] ?? null)} className="sr-only" />
+                <span className="font-semibold text-[#963b1c]">Chọn ảnh</span>
+                <span className="truncate font-normal text-[#705644]">{editor.image?.name || (editor.id ? "Giữ ảnh hiện tại" : "Chưa chọn ảnh")}</span>
+              </span>
+            </label>
+            {actionError && <p role="alert" className="text-red-800">{actionError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={saving} onClick={() => setEditor(null)} className="min-h-11 rounded-lg border px-4">Hủy</button>
+              <button type="submit" disabled={saving} className={primaryButton}>{saving ? "Đang lưu…" : "Lưu món"}</button>
+            </div>
+          </form>
+        </div>
+      )}
+      {toDelete && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="dish-delete-title" className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <h2 id="dish-delete-title" className="text-xl font-bold">Xóa món</h2>
+            <p className="my-3">Bạn muốn xóa món {toDelete.dishName}?</p>
+            {actionError && <p role="alert" className="text-red-800">{actionError}</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" disabled={saving} onClick={() => setToDelete(null)} className="min-h-11 rounded-lg border px-4">Hủy</button>
+              <button type="button" disabled={saving} className={primaryButton} onClick={deleteDish}>{saving ? "Đang xóa…" : "Xóa món"}</button>
+            </div>
+          </section>
+        </div>
+      )}
     </>
   );
-};
-
-export default MenuManagementAdmin;
+}

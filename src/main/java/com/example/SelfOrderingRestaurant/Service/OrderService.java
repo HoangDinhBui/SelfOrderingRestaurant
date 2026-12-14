@@ -483,10 +483,10 @@ public class OrderService implements IOrderService {
     @Override
     public List<GetAllOrdersResponseDTO> getAllOrders() {
         try {
-            log.info("Fetching all unpaid orders");
+            log.info("Fetching all orders");
 
             List<Order> orders = orderRepository.findAll();
-            log.info("Retrieved {} unpaid orders", orders.size());
+            log.info("Retrieved {} orders", orders.size());
 
             return orders.stream()
                     .filter(order -> order.getTables() != null)
@@ -500,7 +500,7 @@ public class OrderService implements IOrderService {
                                     dto.setQuantity(item.getQuantity());
                                     dto.setNotes(item.getNotes());
                                     dto.setDishName(item.getDish().getName());
-                                    dto.setPrice(item.getDish().getPrice());
+                                    dto.setPrice(item.getUnitPrice() != null ? item.getUnitPrice() : item.getDish().getPrice());
                                     dto.setStatus(item.getStatus() != null ? item.getStatus().name() : OrderItemStatus.PENDING.name());
                                     return dto;
                                 }).collect(Collectors.toList());
@@ -515,12 +515,12 @@ public class OrderService implements IOrderService {
                                 order.getPaymentStatus().name(),
                                 items,
                                 order.getReservationTime(),
-                                order.getOrderDate() != null ? new java.sql.Timestamp(order.getOrderDate().getTime()).toLocalDateTime() : null
+                                order.getOrderDate() != null ? LocalDateTime.ofInstant(order.getOrderDate().toInstant(), java.time.ZoneId.of("Asia/Ho_Chi_Minh")) : null
                         );
                     }).collect(Collectors.toList());
         } catch (Exception e) {
-            log.error("Error fetching unpaid orders: {}", e.getMessage(), e);
-            throw new RuntimeException("Failed to fetch unpaid orders: " + e.getMessage());
+            log.error("Error fetching orders: {}", e.getMessage(), e);
+            throw new RuntimeException("Failed to fetch orders: " + e.getMessage());
         }
     }
 

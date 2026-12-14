@@ -107,6 +107,9 @@ public class DishService implements IDishService {
         LocalTime startBusinessHour = LocalTime.of(7, 0);
         LocalTime endBusinessHour = LocalTime.of(23, 0);
 
+        pendingDishUpdateRepository.deleteByDishId(dishId);
+        dish.setStatus(request.getStatus());
+
         if (currentTime.isAfter(startBusinessHour.minusSeconds(1)) && currentTime.isBefore(endBusinessHour)) {
             logger.info("Trong giờ làm việc (7h-23h), lưu cập nhật vào pending_dish_updates cho món ăn id: {}", dishId);
             PendingDishUpdate pending = new PendingDishUpdate();
@@ -125,7 +128,6 @@ public class DishService implements IDishService {
             dish.setName(request.getName());
             dish.setPrice(request.getPrice());
             dish.setCategory(category);
-            dish.setStatus(request.getStatus());
             dish.setDescription(request.getDescription());
             dish.setImage(imagePath);
             dishRepository.save(dish);

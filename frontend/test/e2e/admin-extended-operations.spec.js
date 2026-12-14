@@ -28,12 +28,12 @@ test.describe("Quản trị mở rộng - Bao phủ 100% route & thao tác CRUD 
 
     await runStep("Tìm kiếm món 'Phở bò' tại /menu-management_admin", async () => {
       await page.goto("/menu-management_admin");
-      await page.getByPlaceholder("Tìm kiếm...").fill("Phở bò");
+      await page.getByRole("searchbox", { name: "Tìm món" }).fill("Phở bò");
       await expect(page.getByText("Phở bò đặc biệt")).toBeVisible();
     });
 
     await runStep("Mở modal Thêm món tại /menu-management_admin", async () => {
-      await page.getByRole("button", { name: "+" }).click();
+      await page.getByRole("button", { name: "Thêm món" }).click();
       await expect(page.getByRole("heading", { name: "Thêm món" })).toBeVisible();
       await page.getByRole("button", { name: "Hủy" }).click();
     });

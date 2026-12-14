@@ -11,5 +11,6 @@ import java.util.Optional;
 @Repository
 public interface PendingDishUpdateRepository extends JpaRepository<PendingDishUpdate, Integer> {
     Optional<PendingDishUpdate> findByDishIdAndEffectiveDateTimeAfter(Integer dishId, LocalDateTime now);
+    void deleteByDishId(Integer dishId);
     List<PendingDishUpdate> findByEffectiveDateTimeBefore(LocalDateTime now);
 }

@@ -119,7 +119,7 @@ class DishServiceUnitTest {
         req.setName("Phở bò đặc biệt");
         req.setPrice(BigDecimal.valueOf(65000));
         req.setCategoryId(1);
-        req.setStatus(DishStatus.AVAILABLE);
+        req.setStatus(DishStatus.UNAVAILABLE);
 
         when(dishRepository.findById(5)).thenReturn(Optional.of(existing));
         when(categoryRepository.findById(1)).thenReturn(Optional.of(cat));
@@ -133,6 +133,8 @@ class DishServiceUnitTest {
             mockedTime.when(() -> LocalTime.now(vn)).thenReturn(noon);
             service.updateDish(5, req, adminAuth());
             verify(pendingDishUpdateRepository).save(any(PendingDishUpdate.class));
+            assertThat(existing.getStatus()).isEqualTo(DishStatus.UNAVAILABLE);
+            assertThat(existing.getPrice()).isEqualByComparingTo("50000");
         }
 
         // Outside 7h-23h -> applied immediately and deletes old local image

@@ -1,8 +1,7 @@
-import { useState, useEffect, useContext, useCallback, useMemo } from "react";
+import { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { CartContext } from "../../../context/CartContext";
 import VoiceOrderModal from "../../../components/voice/VoiceOrderModal";
-import { hasSufficientIngredients as hasEnoughStock } from "../../../utils/inventory";
 import { submitCustomerOrder } from "../../../services/customerOrder";
 import { toast } from "react-toastify";
 
@@ -34,8 +33,6 @@ const Menu = () => {
   const [quantities, setQuantities] = useState({});
   const [notes, setNotes] = useState({});
   const [loadingDish, setLoadingDish] = useState(null);
-  const [inventory, setInventory] = useState([]);
-  const [dishIngredients, setDishIngredients] = useState([]);
   const [voiceOpen, setVoiceOpen] = useState(false);
 
   // Categories come from the dishes themselves; the old hardcoded English names
@@ -55,27 +52,9 @@ const Menu = () => {
         if (!dishesResponse.ok) {
           throw new Error(`HTTP error! Status: ${dishesResponse.status}`);
         }
-        const dishesData = await dishesResponse.json();
-
-        // Fetch available inventory
-        const inventoryResponse = await fetch(
-          `${BACKEND_URL}/api/inventory/available`
+        const dishesData = (await dishesResponse.json()).filter(
+          (dish) => dish.status === "AVAILABLE"
         );
-        if (!inventoryResponse.ok) {
-          throw new Error(`HTTP error! Status: ${inventoryResponse.status}`);
-        }
-        const inventoryData = await inventoryResponse.json();
-
-        // Fetch dish-ingredients
-        const dishIngredientsResponse = await fetch(
-          `${BACKEND_URL}/api/dish_ingredients`
-        );
-        if (!dishIngredientsResponse.ok) {
-          throw new Error(
-            `HTTP error! Status: ${dishIngredientsResponse.status}`
-          );
-        }
-        const dishIngredientsData = await dishIngredientsResponse.json();
 
         // Initialize quantities and notes
         const initialQuantities = dishesData.reduce((acc, dish) => {
@@ -92,8 +71,6 @@ const Menu = () => {
 
         // Set state
         setDishes(dishesData);
-        setInventory(inventoryData);
-        setDishIngredients(dishIngredientsData);
         setLoading(false);
       } catch (err) {
         setError("Không tải được danh sách món");
@@ -125,17 +102,6 @@ const Menu = () => {
     console.log("Menu - tableNumber:", tableNumber);
   }, [fetchCartData, tableNumberFromUrl]);
 
-  const hasSufficientIngredients = useCallback(
-    (dishId) => hasEnoughStock(dishId, dishIngredients, inventory),
-    [inventory, dishIngredients]
-  );
-
-  // Món đang bán, dùng cho gọi món bằng giọng nói
-  const availableDishes = useMemo(
-    () => dishes.filter((dish) => hasSufficientIngredients(dish.dishId)),
-    [dishes, hasSufficientIngredients]
-  );
-
   // Đặt đơn ngay với đúng các món trong danh sách giọng nói; giỏ hàng giữ nguyên
   const handleVoicePlaceOrder = async (items) => {
     const orderId = await submitCustomerOrder({
@@ -163,7 +129,6 @@ const Menu = () => {
     });
   };
 
-  // Filter dishes based on search, category, and ingredients
   const filteredItems = dishes.filter((item) => {
     const itemName = item.dishName || "";
     const matchesSearch = itemName
@@ -171,8 +136,7 @@ const Menu = () => {
       .includes(searchTerm.toLowerCase());
     const matchesCategory =
       selectedCategory === ALL || item.categoryName === selectedCategory;
-    const hasIngredients = hasSufficientIngredients(item.dishId);
-    return matchesSearch && matchesCategory && hasIngredients;
+    return matchesSearch && matchesCategory;
   });
 
   const handleIncreaseQuantity = (dishId) => {
@@ -387,7 +351,7 @@ const Menu = () => {
         <VoiceOrderModal
           isOpen={voiceOpen}
           onClose={() => setVoiceOpen(false)}
-          dishes={availableDishes}
+          dishes={dishes}
           onConfirm={handleVoiceOrder}
           onPlaceOrder={handleVoicePlaceOrder}
         />

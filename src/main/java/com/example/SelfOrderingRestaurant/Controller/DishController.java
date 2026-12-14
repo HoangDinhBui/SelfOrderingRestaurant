@@ -99,11 +99,11 @@ public class DishController {
         try {
             dishService.updateDish(id, request, authentication);
             Map<String, String> response = new HashMap<>();
-            LocalTime currentTime = LocalTime.now();
-            LocalTime startBusinessHour = LocalTime.of(8, 0);
-            LocalTime endBusinessHour = LocalTime.of(17, 0);
-            String message = currentTime.isAfter(startBusinessHour) && currentTime.isBefore(endBusinessHour)
-                    ? "Cập nhật món ăn đã được lưu và sẽ có hiệu lực từ 0h ngày mai!"
+            LocalTime currentTime = LocalTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+            LocalTime startBusinessHour = LocalTime.of(7, 0);
+            LocalTime endBusinessHour = LocalTime.of(23, 0);
+            String message = !currentTime.isBefore(startBusinessHour) && currentTime.isBefore(endBusinessHour)
+                    ? "Trạng thái đã cập nhật. Các thông tin khác sẽ áp dụng lúc 23:00."
                     : "Cập nhật món ăn thành công!";
             response.put("message", message);
             return ResponseEntity.ok(response);
