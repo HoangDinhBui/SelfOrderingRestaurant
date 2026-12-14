@@ -1028,6 +1028,11 @@ const TableManagement = ({ canManageTables = false }) => {
     }
   };
 
+  const getActiveOrderItems = (order) =>
+    (order?.items || []).filter(
+      (it) => (it.status || "").toString().toUpperCase().trim() !== "CANCELLED",
+    );
+
   // Orders by Table
   const ordersByTable = useMemo(() => {
     return orders.reduce((acc, order) => {
@@ -1056,7 +1061,9 @@ const TableManagement = ({ canManageTables = false }) => {
       const tableId = table.id.toString();
       const tableOrders = ordersByTable[tableId] || [];
       const hasUnpaidOrders = tableOrders.some(
-        (order) => order.paymentStatus?.toUpperCase() !== "PAID",
+        (order) =>
+          order.paymentStatus?.toUpperCase() !== "PAID" &&
+          getActiveOrderItems(order).length > 0,
       );
       const updatedStatus =
         tableOrders.length === 0 || !hasUnpaidOrders ? "available" : "occupied";
@@ -1464,19 +1471,22 @@ const TableManagement = ({ canManageTables = false }) => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {paginatedTables.map((table) => {
                   const tableOrders =
-                    table.orders || ordersByTable[table.id.toString()] || [];
+                    ordersByTable[table.id.toString()] || table.orders || [];
                   const unpaidOrders = tableOrders.filter(
-                    (o) => o.paymentStatus?.toUpperCase() === "UNPAID",
+                    (o) =>
+                      o.paymentStatus?.toUpperCase() === "UNPAID" &&
+                      getActiveOrderItems(o).length > 0,
                   );
                   const isOccupied =
                     table.status === "occupied" || unpaidOrders.length > 0;
 
                   const totalItemsCount = unpaidOrders.reduce((sum, order) => {
-                    const itemsSum = (order.items || []).reduce(
-                      (iSum, item) => iSum + (Number(item.quantity) || 1),
+                    const activeItems = getActiveOrderItems(order);
+                    const itemsSum = activeItems.reduce(
+                      (iSum, item) => iSum + (Number(item.quantity) || 0),
                       0,
                     );
-                    return sum + (itemsSum > 0 ? itemsSum : 1);
+                    return sum + itemsSum;
                   }, 0);
 
                   const totalUnpaidAmount = unpaidOrders.reduce(
@@ -1915,7 +1925,11 @@ const TableManagement = ({ canManageTables = false }) => {
         (() => {
           const unpaidOrders = (
             ordersByTable[selectedTable.id.toString()] || []
-          ).filter((order) => order.paymentStatus?.toUpperCase() !== "PAID");
+          ).filter(
+            (order) =>
+              order.paymentStatus?.toUpperCase() !== "PAID" &&
+              getActiveOrderItems(order).length > 0,
+          );
 
           // Helper hiển thị badge trạng thái món
           const renderDishStatusBadge = (status) => {
@@ -1938,6 +1952,7 @@ const TableManagement = ({ canManageTables = false }) => {
             }
             if (
               [
+                "PROCESSING",
                 "COOKING",
                 "PREPARING",
                 "IN_PROGRESS",
