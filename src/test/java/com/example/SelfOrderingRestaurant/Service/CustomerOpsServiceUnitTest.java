@@ -117,6 +117,35 @@ class CustomerOpsServiceUnitTest {
     }
 
     @Test
+    void customerFeedbackRepository_filtersNullAndPopulatedCriteriaSafely() {
+        Customer custA = new Customer();
+        custA.setFullname("Nguyễn Văn An");
+        Customer custB = new Customer();
+        custB.setFullname("Trần Thị Bình");
+
+        CustomerFeedback fb1 = new CustomerFeedback();
+        fb1.setFeedbackId(1);
+        fb1.setCustomer(custA);
+        fb1.setRating(5);
+        fb1.setFeedbackDate(LocalDateTime.of(2026, 12, 15, 10, 0));
+
+        CustomerFeedback fb2 = new CustomerFeedback();
+        fb2.setFeedbackId(2);
+        fb2.setCustomer(custB);
+        fb2.setRating(3);
+        fb2.setFeedbackDate(LocalDateTime.of(2026, 12, 14, 18, 0));
+
+        when(feedbackRepository.findAllWithCustomerOrderByNewest()).thenReturn(List.of(fb1, fb2));
+        when(feedbackRepository.findFeedbacksWithFilters(any(), any(), any(), any())).thenCallRealMethod();
+
+        assertThat(feedbackRepository.findFeedbacksWithFilters(null, null, null, null)).containsExactly(fb1, fb2);
+        assertThat(feedbackRepository.findFeedbacksWithFilters("an", 5,
+                LocalDateTime.of(2026, 12, 15, 0, 0), LocalDateTime.of(2026, 12, 16, 0, 0)))
+                .containsExactly(fb1);
+        assertThat(feedbackRepository.findFeedbacksWithFilters("bình", 3, null, null)).containsExactly(fb2);
+    }
+
+    @Test
     void orderCartService_addsMergesUpdatesAndClearsCart() {
         OrderCartService cart = new OrderCartService(dishRepository);
         Dish pho = new Dish();
