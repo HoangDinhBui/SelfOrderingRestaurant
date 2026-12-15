@@ -541,8 +541,22 @@ public class OrderService implements IOrderService {
             throw new ValidationException("Table number must be a positive integer");
         }
 
-        return orderRepository.findServingUnpaidOrdersOnTable(tableNumber).stream()
+        return orderRepository.findByTableNumber(tableNumber).stream()
+                .filter(order -> order.getStatus() == null || (
+                        order.getStatus() != OrderStatus.CANCELLED &&
+                        order.getStatus() != OrderStatus.SCHEDULED &&
+                        order.getStatus() != OrderStatus.CONFIRMED))
+                .sorted(Comparator.comparing(Order::getOrderId))
                 .map(this::mapOrderToResponseDTO)
+                .filter(dto -> {
+                    boolean isUnpaid = !PaymentStatus.PAID.name().equalsIgnoreCase(dto.getPaymentStatus());
+                    boolean hasUnfinishedDishes = dto.getItems() != null && dto.getItems().stream()
+                            .anyMatch(item -> {
+                                String st = item.getStatus() != null ? item.getStatus().toUpperCase() : "PENDING";
+                                return "PENDING".equals(st) || "PROCESSING".equals(st);
+                            });
+                    return isUnpaid || hasUnfinishedDishes;
+                })
                 .collect(Collectors.toList());
     }
 

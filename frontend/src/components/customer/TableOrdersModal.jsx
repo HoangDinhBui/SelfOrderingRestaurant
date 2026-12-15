@@ -36,6 +36,20 @@ const formatOrderTime = (orderDate) => {
   return parsed.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 };
 
+const hasUnfinishedDishes = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  return items.some((item) => {
+    const st = String(item?.status || "PENDING").toUpperCase();
+    return st === "PENDING" || st === "PROCESSING";
+  });
+};
+
+const isOrderVisibleToCustomer = (order) => {
+  if (!order) return false;
+  const isUnpaid = String(order.paymentStatus || "UNPAID").toUpperCase() !== "PAID";
+  return isUnpaid || hasUnfinishedDishes(order);
+};
+
 const fetchFallbackOrderByGraphQL = async (tableNumber) => {
   const raw =
     localStorage.getItem("latestOrderInfo") || sessionStorage.getItem("latestOrderInfo");
@@ -82,11 +96,26 @@ const fetchFallbackOrderByGraphQL = async (tableNumber) => {
   const order = json?.data?.order;
   if (!order) return [];
   if (String(order.tableNumber) !== String(tableNumber)) return [];
-  if (String(order.paymentStatus || "").toUpperCase() === "PAID") return [];
+  if (!isOrderVisibleToCustomer(order)) return [];
   return [order];
 };
 
-const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPayment }) => {
+export const fetchActiveTableOrders = async (tableNumber) => {
+  if (!tableNumber) return [];
+  const res = await fetch(
+    `${BACKEND_URL}/api/orders/table/${encodeURIComponent(tableNumber)}/active`
+  );
+  if (res.ok) {
+    const data = await res.json();
+    return Array.isArray(data) ? data.filter(isOrderVisibleToCustomer) : [];
+  }
+  if (res.status === 401 || res.status === 403 || res.status === 404) {
+    return fetchFallbackOrderByGraphQL(tableNumber);
+  }
+  throw new Error(`HTTP ${res.status}`);
+};
+
+const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPayment, onOrdersLoaded }) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -97,26 +126,15 @@ const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPaymen
       if (!silent) setLoading(true);
       setError(null);
       try {
-        const res = await fetch(
-          `${BACKEND_URL}/api/orders/table/${encodeURIComponent(tableNumber)}/active`
-        );
-        if (res.ok) {
-          const data = await res.json();
-          setOrders(Array.isArray(data) ? data : []);
-          return;
-        }
-        // Fallback while backend without /active endpoint is still deploying
-        if (res.status === 401 || res.status === 403 || res.status === 404) {
-          const fallbackOrders = await fetchFallbackOrderByGraphQL(tableNumber);
-          setOrders(fallbackOrders);
-          return;
-        }
-        throw new Error(`HTTP ${res.status}`);
+        const list = await fetchActiveTableOrders(tableNumber);
+        setOrders(list);
+        onOrdersLoaded?.(list);
       } catch (err) {
         console.error("Failed to load table orders:", err);
         try {
           const fallbackOrders = await fetchFallbackOrderByGraphQL(tableNumber);
           setOrders(fallbackOrders);
+          onOrdersLoaded?.(fallbackOrders);
         } catch {
           setError("Không tải được đơn hàng của bàn. Vui lòng thử lại.");
         }
@@ -124,7 +142,7 @@ const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPaymen
         if (!silent) setLoading(false);
       }
     },
-    [tableNumber]
+    [tableNumber, onOrdersLoaded]
   );
 
   useEffect(() => {
@@ -159,7 +177,11 @@ const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPaymen
     return sum + (orderSubTotal > 0 ? orderSubTotal : Number(order.totalAmount || 0));
   }, 0);
 
-  const primaryOrderId = orders.length > 0 ? orders[orders.length - 1].orderId : null;
+  const unpaidOrders = orders.filter(
+    (order) => String(order.paymentStatus || "UNPAID").toUpperCase() !== "PAID"
+  );
+  const primaryUnpaidOrderId =
+    unpaidOrders.length > 0 ? unpaidOrders[unpaidOrders.length - 1].orderId : null;
 
   return (
     <div
@@ -280,12 +302,25 @@ const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPaymen
                     key={order.orderId}
                     className="rounded-2xl bg-card border border-line p-4 shadow-sm"
                   >
-                    <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-line">
-                      <span className="text-sm font-bold text-ink">
-                        Đơn #{order.orderId}
-                      </span>
+                    <div className="flex items-center justify-between gap-2 pb-2.5 mb-2.5 border-b border-line">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-sm font-bold text-ink">
+                          Đơn #{order.orderId}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            String(order.paymentStatus || "").toUpperCase() === "PAID"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-amber-50 text-amber-800"
+                          }`}
+                        >
+                          {String(order.paymentStatus || "").toUpperCase() === "PAID"
+                            ? "Đã thanh toán"
+                            : "Chưa thanh toán"}
+                        </span>
+                      </div>
                       {timeStr && (
-                        <span className="text-xs text-ink-muted">
+                        <span className="text-xs text-ink-muted shrink-0">
                           <i className="fa-regular fa-clock mr-1" aria-hidden="true" />
                           {timeStr}
                         </span>
@@ -348,7 +383,11 @@ const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPaymen
 
         {/* Footer */}
         {orders.length > 0 && (
-          <div className="bg-card border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2.5">
+          <div
+            className={`bg-card border-t border-line px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] grid gap-2.5 ${
+              primaryUnpaidOrderId ? "grid-cols-2" : "grid-cols-1"
+            }`}
+          >
             <button
               type="button"
               onClick={() => {
@@ -359,16 +398,18 @@ const TableOrdersModal = ({ open, tableNumber, onClose, onGoToMenu, onGoToPaymen
             >
               Gọi thêm món
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onGoToPayment?.(primaryOrderId);
-              }}
-              className="h-11 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-hover transition"
-            >
-              Thanh toán
-            </button>
+            {primaryUnpaidOrderId && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onGoToPayment?.(primaryUnpaidOrderId);
+                }}
+                className="h-11 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-hover transition"
+              >
+                Thanh toán
+              </button>
+            )}
           </div>
         )}
       </div>

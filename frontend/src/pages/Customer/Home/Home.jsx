@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import Header from "../../../components/layout/Header";
 import Banner from "../../../components/ui/Banner";
 import InfoDialog from "../../../components/ui/InfoDialog";
-import TableOrdersModal from "../../../components/customer/TableOrdersModal";
+import TableOrdersModal, { fetchActiveTableOrders } from "../../../components/customer/TableOrdersModal";
 import { CartContext } from "../../../context/CartContext";
 import { gql, useLazyQuery } from "@apollo/client";
 import { toast } from "react-toastify";
@@ -45,6 +45,35 @@ const Home = () => {
   // Payment problems open a popup the guest cannot miss (a toast vanished before it was read)
   const [paymentDialog, setPaymentDialog] = useState(null);
   const [showTableOrders, setShowTableOrders] = useState(false);
+  const [activeTableDishCount, setActiveTableDishCount] = useState(0);
+
+  const countActiveDishes = (orderList) =>
+    (Array.isArray(orderList) ? orderList : []).reduce(
+      (sum, order) =>
+        sum +
+        (Array.isArray(order.items) ? order.items : []).reduce(
+          (acc, item) =>
+            String(item.status || "").toUpperCase() === "CANCELLED"
+              ? acc
+              : acc + Number(item.quantity || 0),
+          0
+        ),
+      0
+    );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchActiveTableOrders(tableNumber)
+      .then((list) => {
+        if (!cancelled) setActiveTableDishCount(countActiveDishes(list));
+      })
+      .catch(() => {
+        if (!cancelled) setActiveTableDishCount(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tableNumber]);
   const setPaymentError = (message) =>
     message &&
     setPaymentDialog({ tone: "error", icon: "fa-circle-exclamation", title: "Chưa thể thanh toán", message });
@@ -493,6 +522,11 @@ const Home = () => {
             >
               <i className="fa-solid fa-receipt" aria-hidden="true" />
               <span>Đơn hàng</span>
+              {activeTableDishCount > 0 && (
+                <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-brand text-white text-xs font-bold inline-flex items-center justify-center">
+                  {activeTableDishCount}
+                </span>
+              )}
             </button>
           </div>
 
@@ -608,6 +642,7 @@ const Home = () => {
         open={showTableOrders}
         tableNumber={tableNumber}
         onClose={() => setShowTableOrders(false)}
+        onOrdersLoaded={(list) => setActiveTableDishCount(countActiveDishes(list))}
         onGoToMenu={handleViewMenu}
         onGoToPayment={(orderId) => {
           if (orderId) {

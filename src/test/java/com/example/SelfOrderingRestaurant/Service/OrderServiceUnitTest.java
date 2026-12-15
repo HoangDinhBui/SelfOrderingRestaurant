@@ -280,36 +280,71 @@ class OrderServiceUnitTest {
     }
 
     @Test
-    void getActiveOrdersByTable_returnsServingUnpaidOrdersWithItemStatuses() {
+    void getActiveOrdersByTable_returnsUnpaidOrUnfinishedOrdersWithItemStatuses() {
         DinningTable t = table(4, TableStatus.OCCUPIED);
         Customer c = new Customer();
         c.setFullname("Khách bàn 4");
-        Order o = new Order();
-        o.setOrderId(77);
-        o.setTables(t);
-        o.setCustomer(c);
-        o.setStatus(OrderStatus.PENDING);
-        o.setPaymentStatus(PaymentStatus.UNPAID);
-        o.setTotalAmount(BigDecimal.valueOf(110000));
-        o.setOrderDate(new Date());
+
+        // Order 1: UNPAID and all dishes COMPLETED -> must still be visible
+        Order unpaidCompleted = new Order();
+        unpaidCompleted.setOrderId(77);
+        unpaidCompleted.setTables(t);
+        unpaidCompleted.setCustomer(c);
+        unpaidCompleted.setStatus(OrderStatus.COMPLETED);
+        unpaidCompleted.setPaymentStatus(PaymentStatus.UNPAID);
+        unpaidCompleted.setTotalAmount(BigDecimal.valueOf(110000));
+        unpaidCompleted.setOrderDate(new Date());
 
         Dish d = dish(1, "Phở bò", 55000);
-        OrderItem item = new OrderItem();
-        item.setId(new OrderItemKey(77, 1));
-        item.setOrder(o);
-        item.setDish(d);
-        item.setQuantity(2);
-        item.setNotes("Ít hành");
-        item.setStatus(OrderItemStatus.PROCESSING);
+        OrderItem completedItem = new OrderItem();
+        completedItem.setId(new OrderItemKey(77, 1));
+        completedItem.setOrder(unpaidCompleted);
+        completedItem.setDish(d);
+        completedItem.setQuantity(2);
+        completedItem.setStatus(OrderItemStatus.COMPLETED);
 
-        when(orderRepository.findServingUnpaidOrdersOnTable(4)).thenReturn(List.of(o));
-        when(orderItemRepository.findByOrder(o)).thenReturn(List.of(item));
+        // Order 2: PAID but still has a PROCESSING dish -> must still be visible
+        Order paidUnfinished = new Order();
+        paidUnfinished.setOrderId(78);
+        paidUnfinished.setTables(t);
+        paidUnfinished.setCustomer(c);
+        paidUnfinished.setStatus(OrderStatus.PROCESSING);
+        paidUnfinished.setPaymentStatus(PaymentStatus.PAID);
+        paidUnfinished.setTotalAmount(BigDecimal.valueOf(55000));
+        paidUnfinished.setOrderDate(new Date());
+
+        OrderItem processingItem = new OrderItem();
+        processingItem.setId(new OrderItemKey(78, 1));
+        processingItem.setOrder(paidUnfinished);
+        processingItem.setDish(d);
+        processingItem.setQuantity(1);
+        processingItem.setStatus(OrderItemStatus.PROCESSING);
+
+        // Order 3: PAID and all dishes COMPLETED -> must be hidden
+        Order paidCompleted = new Order();
+        paidCompleted.setOrderId(79);
+        paidCompleted.setTables(t);
+        paidCompleted.setCustomer(c);
+        paidCompleted.setStatus(OrderStatus.COMPLETED);
+        paidCompleted.setPaymentStatus(PaymentStatus.PAID);
+        paidCompleted.setTotalAmount(BigDecimal.valueOf(55000));
+        paidCompleted.setOrderDate(new Date());
+
+        OrderItem doneItem = new OrderItem();
+        doneItem.setId(new OrderItemKey(79, 1));
+        doneItem.setOrder(paidCompleted);
+        doneItem.setDish(d);
+        doneItem.setQuantity(1);
+        doneItem.setStatus(OrderItemStatus.COMPLETED);
+
+        when(orderRepository.findByTableNumber(4)).thenReturn(List.of(unpaidCompleted, paidUnfinished, paidCompleted));
+        when(orderItemRepository.findByOrder(unpaidCompleted)).thenReturn(List.of(completedItem));
+        when(orderItemRepository.findByOrder(paidUnfinished)).thenReturn(List.of(processingItem));
+        when(orderItemRepository.findByOrder(paidCompleted)).thenReturn(List.of(doneItem));
 
         var result = orderService.getActiveOrdersByTable(4);
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).getOrderId()).isEqualTo(77);
-        assertThat(result.get(0).getItems()).hasSize(1);
-        assertThat(result.get(0).getItems().get(0).getStatus()).isEqualTo("PROCESSING");
+        assertThat(result).extracting(OrderResponseDTO::getOrderId).containsExactly(77, 78);
+        assertThat(result.get(1).getItems().get(0).getStatus()).isEqualTo("PROCESSING");
 
         assertThatThrownBy(() -> orderService.getActiveOrdersByTable(0))
                 .isInstanceOf(ValidationException.class);
