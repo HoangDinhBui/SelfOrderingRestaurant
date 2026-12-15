@@ -10,6 +10,7 @@ const Evaluate = () => {
   const [selectedTags, setSelectedTags] = useState([]);
   const [feedback, setFeedback] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
   const positiveTags = ["Nhân viên nhiệt tình", "Món ăn ngon", "Sạch sẽ", "Không gian thoáng"];
@@ -24,11 +25,27 @@ const Evaluate = () => {
     }
   };
 
+  const resolveOrderId = () => {
+    const fromQuery = new URLSearchParams(location.search).get("orderId");
+    if (fromQuery) return fromQuery;
+    const fromStorage = localStorage.getItem("orderId");
+    if (fromStorage) return fromStorage;
+    try {
+      const latestRaw =
+        localStorage.getItem("latestOrderInfo") || sessionStorage.getItem("latestOrderInfo");
+      const latest = latestRaw ? JSON.parse(latestRaw) : null;
+      if (latest?.orderId != null) return String(latest.orderId);
+    } catch {
+      // Ignore malformed storage JSON
+    }
+    return null;
+  };
+
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     // Guests have no customer account: the backend takes the customer from the order
     const customerInfo = JSON.parse(localStorage.getItem("customerInfo") || "null");
-    const orderId =
-      new URLSearchParams(location.search).get("orderId") || localStorage.getItem("orderId");
+    const orderId = resolveOrderId();
 
     if (!rating) {
       setError("Vui lòng chọn số sao đánh giá.");
@@ -47,6 +64,8 @@ const Evaluate = () => {
       selectedTags: selectedTags,
     };
 
+    setIsSubmitting(true);
+    setError(null);
     try {
       // Gửi yêu cầu POST tới backend
       const response = await axios.post(
@@ -60,13 +79,15 @@ const Evaluate = () => {
       );
 
       // Kiểm tra phản hồi từ backend
-      if (response.status === 201) {
+      if (response.status === 201 || response.status === 200) {
         console.log("Feedback submitted successfully:", response.data);
         setIsSubmitted(true); // Chuyển sang giao diện cảm ơn
       }
     } catch (error) {
       console.error("Error submitting feedback:", error);
       setError(error.response?.data?.message || "Không gửi được đánh giá. Vui lòng thử lại.");
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -134,6 +155,11 @@ const Evaluate = () => {
                     aria-checked={rating === star}
                     aria-label={`${star} sao`}
                     onClick={() => {
+                      const wasPositive = rating >= 4;
+                      const isPositive = star >= 4;
+                      if (rating > 0 && wasPositive !== isPositive) {
+                        setSelectedTags([]);
+                      }
                       setRating(star);
                       setError(null);
                     }}
@@ -195,9 +221,10 @@ const Evaluate = () => {
 
             <button
               onClick={handleSubmit}
-              className="mt-5 w-full h-12 rounded-xl bg-brand text-white font-semibold hover:bg-brand-hover active:scale-[0.99] transition"
+              disabled={isSubmitting}
+              className="mt-5 w-full h-12 rounded-xl bg-brand text-white font-semibold hover:bg-brand-hover active:scale-[0.99] transition disabled:opacity-60"
             >
-              Gửi đánh giá
+              {isSubmitting ? "Đang gửi..." : "Gửi đánh giá"}
             </button>
           </div>
         )}
