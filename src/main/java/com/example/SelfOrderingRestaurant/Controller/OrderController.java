@@ -25,6 +25,11 @@ public class OrderController {
         return ResponseEntity.ok(orderId);
     }
 
+    @GetMapping("/table/{tableNumber}/active")
+    public ResponseEntity<java.util.List<OrderResponseDTO>> getActiveOrdersByTable(@PathVariable Integer tableNumber) {
+        return ResponseEntity.ok(orderService.getActiveOrdersByTable(tableNumber));
+    }
+
     @DeleteMapping("/{orderId}/items/{dishId}")
     public ResponseEntity<OrderResponseDTO> removeOrderItem(
             @PathVariable Integer orderId,

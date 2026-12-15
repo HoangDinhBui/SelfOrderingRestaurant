@@ -533,6 +533,34 @@ public class OrderService implements IOrderService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with ID: " + orderId));
 
+        return mapOrderToResponseDTO(order);
+    }
+
+    public List<OrderResponseDTO> getActiveOrdersByTable(Integer tableNumber) {
+        if (tableNumber == null || tableNumber <= 0) {
+            throw new ValidationException("Table number must be a positive integer");
+        }
+
+        return orderRepository.findByTableNumber(tableNumber).stream()
+                .filter(order -> order.getStatus() == null || (
+                        order.getStatus() != OrderStatus.CANCELLED &&
+                        order.getStatus() != OrderStatus.SCHEDULED &&
+                        order.getStatus() != OrderStatus.CONFIRMED))
+                .sorted(Comparator.comparing(Order::getOrderId))
+                .map(this::mapOrderToResponseDTO)
+                .filter(dto -> {
+                    boolean isUnpaid = !PaymentStatus.PAID.name().equalsIgnoreCase(dto.getPaymentStatus());
+                    boolean hasUnfinishedDishes = dto.getItems() != null && dto.getItems().stream()
+                            .anyMatch(item -> {
+                                String st = item.getStatus() != null ? item.getStatus().toUpperCase() : "PENDING";
+                                return "PENDING".equals(st) || "PROCESSING".equals(st);
+                            });
+                    return isUnpaid || hasUnfinishedDishes;
+                })
+                .collect(Collectors.toList());
+    }
+
+    private OrderResponseDTO mapOrderToResponseDTO(Order order) {
         List<OrderItem> orderItems = orderItemRepository.findByOrder(order);
 
         List<OrderItemDTO> items = orderItems.stream()
@@ -549,11 +577,11 @@ public class OrderService implements IOrderService {
 
         return new OrderResponseDTO(
                 order.getOrderId(),
-                order.getCustomer().getFullname(),
-                order.getTables().getTableNumber(),
-                order.getStatus().name(),
+                order.getCustomer() != null ? order.getCustomer().getFullname() : "Khách vãng lai",
+                order.getTables() != null ? order.getTables().getTableNumber() : null,
+                order.getStatus() != null ? order.getStatus().name() : OrderStatus.PENDING.name(),
                 order.getTotalAmount(),
-                order.getPaymentStatus().name(),
+                order.getPaymentStatus() != null ? order.getPaymentStatus().name() : PaymentStatus.UNPAID.name(),
                 items,
                 order.getReservationTime(),
                 order.getOrderDate() != null ? new java.sql.Timestamp(order.getOrderDate().getTime()).toLocalDateTime() : null
