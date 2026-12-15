@@ -110,10 +110,12 @@ public class NotificationService implements INotificationService {
             throw new NoStaffOnShiftException("Hiện không có nhân viên trong ca, vui lòng thử lại sau");
         }
 
-        // Create a notification for each staff member on shift
-        for (Staff staff : onShiftStaff) {
+        // One request = ONE notification row (visible to everyone on shift), broadcast once.
+        // Creating a row per staff member made a single click show up N times.
+        LocalDateTime now = LocalDateTime.now(clock);
+        {
             Notification notification = new Notification();
-            notification.setUser(staff.getUser());
+            notification.setUser(onShiftStaff.get(0).getUser());
 
             // Set notification details based on type
             switch (requestDTO.getType()) {
@@ -146,9 +148,9 @@ public class NotificationService implements INotificationService {
             }
 
             notification.setType(requestDTO.getType());
-            notification.setCreateAt(LocalDateTime.now());
+            notification.setCreateAt(now);
             notification.setIsRead(false);
-            notification.setExpiryDate(LocalDateTime.now().plusDays(1)); // Expire after 1 day
+            notification.setExpiryDate(now.plusDays(1)); // Expire after 1 day
 
             notificationRepository.save(notification);
 

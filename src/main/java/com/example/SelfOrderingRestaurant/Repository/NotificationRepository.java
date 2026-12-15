@@ -26,13 +26,8 @@ public interface NotificationRepository extends JpaRepository<Notification, Inte
     @Query("UPDATE Notification n SET n.isRead = true WHERE n.notificationId = :notificationId")
     void markAsRead(Integer notificationId);
 
-    // Find notifications for staff on current shift
-    @Query("SELECT n FROM Notification n WHERE n.user.userId IN " +
-            "(SELECT ss.staff.user.userId FROM StaffShift ss " +
-            "WHERE ss.date = CURRENT_DATE " +
-            "AND ss.status = 'ASSIGNED' " +
-            "AND ((ss.shift.startTime <= ss.shift.endTime AND CURRENT_TIME BETWEEN ss.shift.startTime AND ss.shift.endTime) " +
-            "OR (ss.shift.startTime > ss.shift.endTime AND (CURRENT_TIME >= ss.shift.startTime OR CURRENT_TIME <= ss.shift.endTime))))")
+    // Notifications still alive (not expired), newest first; shared by everyone on shift
+    @Query("SELECT n FROM Notification n WHERE n.expiryDate IS NULL OR n.expiryDate > CURRENT_TIMESTAMP ORDER BY n.createAt DESC")
     List<Notification> findCurrentShiftNotifications();
 
     // Clear old notifications
