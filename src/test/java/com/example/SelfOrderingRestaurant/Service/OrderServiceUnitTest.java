@@ -3,6 +3,7 @@ package com.example.SelfOrderingRestaurant.Service;
 import com.example.SelfOrderingRestaurant.Dto.Request.OrderRequestDTO.OrderItemDTO;
 import com.example.SelfOrderingRestaurant.Dto.Request.OrderRequestDTO.OrderRequestDTO;
 import com.example.SelfOrderingRestaurant.Dto.Response.OrderResponseDTO.OrderCartResponseDTO;
+import com.example.SelfOrderingRestaurant.Dto.Response.OrderResponseDTO.OrderResponseDTO;
 import com.example.SelfOrderingRestaurant.Entity.*;
 import com.example.SelfOrderingRestaurant.Entity.Key.OrderItemKey;
 import com.example.SelfOrderingRestaurant.Enum.*;
@@ -22,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.*;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
@@ -281,7 +283,9 @@ class OrderServiceUnitTest {
 
     @Test
     void getActiveOrdersByTable_returnsUnpaidOrUnfinishedOrdersWithItemStatuses() {
-        DinningTable t = table(4, TableStatus.OCCUPIED);
+        DinningTable t = new DinningTable();
+        t.setTableNumber(4);
+        t.setTableStatus(TableStatus.OCCUPIED);
         Customer c = new Customer();
         c.setFullname("Khách bàn 4");
 
@@ -295,7 +299,7 @@ class OrderServiceUnitTest {
         unpaidCompleted.setTotalAmount(BigDecimal.valueOf(110000));
         unpaidCompleted.setOrderDate(new Date());
 
-        Dish d = dish(1, "Phở bò", 55000);
+        Dish d = sampleDish(1, "Phở bò", 55000);
         OrderItem completedItem = new OrderItem();
         completedItem.setId(new OrderItemKey(77, 1));
         completedItem.setOrder(unpaidCompleted);
