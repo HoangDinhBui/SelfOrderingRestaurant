@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import Header from "../../../components/layout/Header";
 import Banner from "../../../components/ui/Banner";
 import InfoDialog from "../../../components/ui/InfoDialog";
+import TableOrdersModal from "../../../components/customer/TableOrdersModal";
 import { CartContext } from "../../../context/CartContext";
 import { gql, useLazyQuery } from "@apollo/client";
 import { toast } from "react-toastify";
@@ -43,6 +44,7 @@ const Home = () => {
   const setValidationError = (msg) => msg && toast.error(msg, { toastId: "home-validation" });
   // Payment problems open a popup the guest cannot miss (a toast vanished before it was read)
   const [paymentDialog, setPaymentDialog] = useState(null);
+  const [showTableOrders, setShowTableOrders] = useState(false);
   const setPaymentError = (message) =>
     message &&
     setPaymentDialog({ tone: "error", icon: "fa-circle-exclamation", title: "Chưa thể thanh toán", message });
@@ -478,9 +480,20 @@ const Home = () => {
             {greeting}, <span className="font-semibold text-brand">quý khách!</span>
           </p>
           <p className="mt-1 text-sm text-ink-muted">Món ăn sẽ được phục vụ tận bàn của bạn</p>
-          <div className="mt-3 inline-flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-1.5">
-            <span className="text-sm text-ink-muted">Bàn số</span>
-            <span className="text-lg font-bold text-brand">{tableNumber}</span>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 rounded-xl bg-brand-soft px-3 py-1.5">
+              <span className="text-sm text-ink-muted">Bàn số</span>
+              <span className="text-lg font-bold text-brand">{tableNumber}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowTableOrders(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-brand/30 bg-white px-3.5 py-2 text-sm font-semibold text-brand shadow-sm transition hover:bg-brand-soft active:scale-[0.98]"
+            >
+              <i className="fa-solid fa-receipt" aria-hidden="true" />
+              <span>Đơn hàng</span>
+            </button>
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-3">
@@ -590,6 +603,20 @@ const Home = () => {
           </div>
         </section>
       </div>
+
+      <TableOrdersModal
+        open={showTableOrders}
+        tableNumber={tableNumber}
+        onClose={() => setShowTableOrders(false)}
+        onGoToMenu={handleViewMenu}
+        onGoToPayment={(orderId) => {
+          if (orderId) {
+            navigate(`/payment_cus?orderId=${orderId}`);
+          } else {
+            handleCallPayment();
+          }
+        }}
+      />
 
       <InfoDialog
         open={Boolean(paymentDialog)}

@@ -71,6 +71,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/dishes/**", "/api/categories/**", "/api/images/**",
                                 "/uploads/**", "/api/inventory/available", "/api/dish_ingredients/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/orders").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/orders/table/*/active").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/feedback").permitAll()
                         // Reservations: a guest may book and see the table list; managing bookings is staff work
                         .requestMatchers(HttpMethod.POST, "/api/reservations").permitAll()

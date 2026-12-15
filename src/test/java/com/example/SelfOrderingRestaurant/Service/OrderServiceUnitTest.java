@@ -278,4 +278,40 @@ class OrderServiceUnitTest {
         verify(orderItemRepository).updateNotes(10, 1, "Ít đường");
         assertThatThrownBy(() -> orderService.updateItemNotes(99, "ok")).isInstanceOf(ResourceNotFoundException.class);
     }
+
+    @Test
+    void getActiveOrdersByTable_returnsServingUnpaidOrdersWithItemStatuses() {
+        DinningTable t = table(4, TableStatus.OCCUPIED);
+        Customer c = new Customer();
+        c.setFullname("Khách bàn 4");
+        Order o = new Order();
+        o.setOrderId(77);
+        o.setTables(t);
+        o.setCustomer(c);
+        o.setStatus(OrderStatus.PENDING);
+        o.setPaymentStatus(PaymentStatus.UNPAID);
+        o.setTotalAmount(BigDecimal.valueOf(110000));
+        o.setOrderDate(new Date());
+
+        Dish d = dish(1, "Phở bò", 55000);
+        OrderItem item = new OrderItem();
+        item.setId(new OrderItemKey(77, 1));
+        item.setOrder(o);
+        item.setDish(d);
+        item.setQuantity(2);
+        item.setNotes("Ít hành");
+        item.setStatus(OrderItemStatus.PROCESSING);
+
+        when(orderRepository.findServingUnpaidOrdersOnTable(4)).thenReturn(List.of(o));
+        when(orderItemRepository.findByOrder(o)).thenReturn(List.of(item));
+
+        var result = orderService.getActiveOrdersByTable(4);
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getOrderId()).isEqualTo(77);
+        assertThat(result.get(0).getItems()).hasSize(1);
+        assertThat(result.get(0).getItems().get(0).getStatus()).isEqualTo("PROCESSING");
+
+        assertThatThrownBy(() -> orderService.getActiveOrdersByTable(0))
+                .isInstanceOf(ValidationException.class);
+    }
 }
