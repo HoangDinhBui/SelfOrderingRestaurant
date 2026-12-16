@@ -30,11 +30,17 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** A single customer request must produce exactly one notification, however many staff are on shift. */
+/**
+ * Integration test (Spring Boot + H2) cho luồng thông báo khách -> nhân viên.
+ * Nguyên tắc chính: một yêu cầu của khách chỉ tạo đúng MỘT thông báo,
+ * bất kể có bao nhiêu nhân viên đang trong ca.
+ * Mỗi test chạy trong transaction và được rollback sau khi xong.
+ */
 @SpringBootTest
 @Transactional
 public class NotificationIntegrationTest {
 
+    /** Số bàn dùng riêng cho test, tránh trùng dữ liệu có sẵn. */
     private static final int TABLE_NO = 987;
 
     @Autowired private NotificationService notificationService;
@@ -45,8 +51,10 @@ public class NotificationIntegrationTest {
     @Autowired private DinningTableRepository tableRepository;
     @jakarta.persistence.PersistenceContext private jakarta.persistence.EntityManager em;
 
+    /** Ca làm kéo dài 00:00-23:59:59 để test không phụ thuộc giờ chạy. */
     private Shift allDay;
 
+    /** Dọn thông báo và ca làm, tạo sẵn 1 bàn và 1 ca cả ngày. */
     @BeforeEach
     void setup() {
         notificationRepository.deleteAll();
@@ -64,6 +72,7 @@ public class NotificationIntegrationTest {
         allDay = shiftRepository.save(allDay);
     }
 
+    /** Tạo nhân viên và phân công vào ca cả ngày hôm nay (trạng thái ASSIGNED). */
     private void putOnShift(String name) {
         Staff staff = new Staff();
         staff.setFullname(name);
@@ -79,6 +88,7 @@ public class NotificationIntegrationTest {
         staffShiftRepository.save(ss);
     }
 
+    /** Tạo yêu cầu thông báo từ bàn test với loại cho trước. */
     private NotificationRequestDTO request(NotificationType type) {
         NotificationRequestDTO dto = new NotificationRequestDTO();
         dto.setTableNumber(TABLE_NO);
@@ -87,6 +97,11 @@ public class NotificationIntegrationTest {
         return dto;
     }
 
+    /**
+     * Lỗi spam: trước đây mỗi nhân viên trong ca nhận một bản ghi riêng.
+     * Cho 3 nhân viên trong ca, khách gửi 1 yêu cầu -> kỳ vọng đúng 1 bản ghi trong DB
+     * và danh sách thông báo của ca cũng chỉ có 1 phần tử.
+     */
     @Test
     void oneRequestWithThreeStaffOnShiftCreatesOneNotification() {
         putOnShift("A");
@@ -99,6 +114,11 @@ public class NotificationIntegrationTest {
         assertEquals(1, notificationService.getCurrentShiftNotifications().size());
     }
 
+    /**
+     * Thông báo phải mang đủ thông tin để hiển thị: số bàn, thời gian tạo, loại, chưa đọc.
+     * Kiểm tra thêm JSON gửi qua WebSocket có createAt dạng yyyy-MM-dd HH:mm:ss
+     * (trước đây toJson() trả về "{}" vì ObjectMapper thiếu module java.time).
+     */
     @Test
     void notificationCarriesTableNumberDateAndUnreadState() {
         putOnShift("A");
@@ -112,6 +132,9 @@ public class NotificationIntegrationTest {
         assertTrue(dto.toJson().matches(".*\"createAt\":\"\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\".*"), dto.toJson());
     }
 
+    /**
+     * Yêu cầu thanh toán: loại PAYMENT_REQUEST và tiêu đề nêu rõ số bàn.
+     */
     @Test
     void paymentRequestMentionsOrderAndTable() {
         putOnShift("A");
@@ -122,6 +145,9 @@ public class NotificationIntegrationTest {
         assertTrue(dto.getTitle().contains("Table " + TABLE_NO));
     }
 
+    /**
+     * Loại OTHER (nhánh default của switch): nội dung lấy nguyên từ additionalMessage của khách.
+     */
     @Test
     void otherTypeUsesAdditionalMessage() {
         putOnShift("A");
@@ -129,6 +155,9 @@ public class NotificationIntegrationTest {
         assertEquals("Cần thêm nước", notificationService.getCurrentShiftNotifications().get(0).getContent());
     }
 
+    /**
+     * Loại NEW_ORDER: tiêu đề bắt đầu bằng "New Order".
+     */
     @Test
     void newOrderNotificationIsCreated() {
         putOnShift("A");
@@ -136,6 +165,10 @@ public class NotificationIntegrationTest {
         assertTrue(notificationService.getCurrentShiftNotifications().get(0).getTitle().startsWith("New Order"));
     }
 
+    /**
+     * Không có nhân viên nào trong ca: ném NoStaffOnShiftException (controller trả 409)
+     * và không được lưu bản ghi nào.
+     */
     @Test
     void noStaffOnShiftIsRejectedAndNothingIsSaved() {
         assertThrows(NoStaffOnShiftException.class,
@@ -143,6 +176,9 @@ public class NotificationIntegrationTest {
         assertEquals(0, notificationRepository.count());
     }
 
+    /**
+     * Thiếu số bàn: ném ValidationException (controller trả 400).
+     */
     @Test
     void missingTableNumberIsRejected() {
         putOnShift("A");
@@ -151,6 +187,9 @@ public class NotificationIntegrationTest {
         assertThrows(ValidationException.class, () -> notificationService.createNotification(dto));
     }
 
+    /**
+     * Số bàn không tồn tại trong DB: ném ResourceNotFoundException.
+     */
     @Test
     void unknownTableIsRejected() {
         putOnShift("A");
@@ -159,6 +198,11 @@ public class NotificationIntegrationTest {
         assertThrows(ResourceNotFoundException.class, () -> notificationService.createNotification(dto));
     }
 
+    /**
+     * Vòng đời một thông báo: tạo -> đánh dấu đã đọc -> xoá.
+     * Sau khi xoá, đọc hoặc xoá lại cùng id phải báo ResourceNotFoundException.
+     * em.flush()/clear() cần thiết vì markAsRead dùng bulk UPDATE, không cập nhật entity đang cache.
+     */
     @Test
     void markAsReadThenDelete() {
         putOnShift("A");
@@ -176,6 +220,9 @@ public class NotificationIntegrationTest {
         assertThrows(ResourceNotFoundException.class, () -> notificationService.markNotificationAsRead(id));
     }
 
+    /**
+     * Danh sách: thông báo mới nhất nằm trên cùng, và lọc được theo số bàn.
+     */
     @Test
     void listIsNewestFirstAndFilterableByTable() {
         putOnShift("A");
