@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { cartStorageKey, removeLegacyCart } from "./cartStorage";
+import { cartStorageKey, removeLegacyCart } from "../../src/utils/cartStorage";
 
 // Giả lập localStorage vì vitest chạy ở môi trường node
 beforeEach(() => {
