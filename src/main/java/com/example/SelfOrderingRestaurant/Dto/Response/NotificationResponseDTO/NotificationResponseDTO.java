@@ -33,12 +33,15 @@ public class NotificationResponseDTO {
     private Integer orderId;
     private Map<String, Object> customPayload;
 
+    // Needs the java.time module, otherwise createAt makes serialisation fail and staff receive "{}"
+    private static final ObjectMapper JSON_MAPPER = new ObjectMapper().findAndRegisterModules();
+
     public String toJson() {
         try {
             if (customPayload != null) {
-                return new ObjectMapper().writeValueAsString(customPayload);
+                return JSON_MAPPER.writeValueAsString(customPayload);
             } else {
-                return new ObjectMapper().writeValueAsString(this);
+                return JSON_MAPPER.writeValueAsString(this);
             }
         } catch (Exception e) {
             log.error("Error serializing NotificationResponseDTO: {}", e.getMessage());
