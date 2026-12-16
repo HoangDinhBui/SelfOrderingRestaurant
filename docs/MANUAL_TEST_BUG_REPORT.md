@@ -11,11 +11,11 @@
 
 ## Bảng tổng hợp lỗi Manual Test
 
-| Mã lỗi | Màn hình / Route | Tóm tắt lỗi | Mức độ | Ưu tiên | Trạng thái |
+| Mã lỗi (Jira) | Màn hình / Route | Tóm tắt lỗi | Mức độ | Ưu tiên | Trạng thái |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| **MT-BUG-001** | `SR_001` (`/captive-portal`) | Bấm *"Quét mã QR ngay!"* cho phép **chọn nhanh bàn mẫu** (`Bàn 1, 2, 5, 8`) và **nhập số bàn bất kỳ** mà không cần quét QR (không được phép) | High | P1 | Đang mở |
-| **MT-BUG-002** | `SR_001` (`/captive-portal`) | Bấm *"Quét trực tiếp qua Camera"* không bật camera quét QR thật mà tự động giả lập `1.5s` rồi **nhảy thẳng vào `/table/1`** | High | P1 | Đang mở |
-| **MT-BUG-003** | `SR_001` (`/captive-portal`) | Nhấn các nút *"Đăng ký"*, *"Google"*, *"Facebook"* và *"Đăng nhập"* không chuyển tới trang/chức năng tương ứng mà đều bị đẩy về `/login` nội bộ của Nhân sự | High | P1 | Đang mở |
+| **BUG-005 (`CAT-91`)** | `SR_001` (`/captive-portal`) | Bấm *"Quét mã QR ngay!"* cho phép **chọn nhanh bàn mẫu** (`Bàn 1, 2, 5, 8`) và **nhập số bàn bất kỳ** mà không cần quét QR (không được phép) | High | P1 | Đang mở |
+| **BUG-006 (`CAT-92`)** | `SR_001` (`/captive-portal`) | Bấm *"Quét trực tiếp qua Camera"* không bật camera quét QR thật mà tự động giả lập `1.5s` rồi **nhảy thẳng vào `/table/1`** | High | P1 | **Đã đóng** (`41332ab`, `bae86f7`) |
+| **BUG-007 (`CAT-93`)** | `SR_001` (`/captive-portal`) | Nhấn các nút *"Đăng ký"*, *"Google"*, *"Facebook"* và *"Đăng nhập"* không chuyển tới trang/chức năng tương ứng mà đều bị đẩy về `/login` nội bộ của Nhân sự | High | P1 | Đang mở |
 
 ---
 
@@ -56,12 +56,12 @@ Khi khách hàng nhấn nút **"Quét mã QR ngay!"**, hộp thoại *"Vào bàn
 
 ---
 
-### MT-BUG-002: Nút "Quét trực tiếp qua Camera" không quét QR thật mà tự động chuyển thẳng sang bàn sau 1.5 giây
+### BUG-006 (`CAT-92`): Nút "Quét trực tiếp qua Camera" không quét QR thật mà tự động chuyển thẳng sang bàn sau 1.5 giây *(Đã đóng)*
 
 - **Màn hình / URL:** Captive Portal — `/captive-portal` (Modal *Vào bàn gọi món*)
 - **Mức độ nghiêm trọng (Severity):** High (Cao)
 - **Độ ưu tiên (Priority):** P1 - Cao
-- **Trạng thái:** Đang mở (Open)
+- **Trạng thái:** **Đã đóng (Done — Jira `CAT-92`)** — Đã sửa ở commit `41332ab` & `bae86f7` (dùng `getUserMedia` + `BarcodeDetector` + `qrTableParser.js` `5/5` Vitest pass, tự tắt camera khi đóng modal và xóa `latestOrderInfo` cũ khi đổi bàn).
 - **Vị trí mã nguồn:** `frontend/src/pages/Customer/CaptivePortal/CaptivePortal.jsx` (dòng `18–25`, `221–235`)
 
 #### Lỗi gì?

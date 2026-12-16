@@ -134,16 +134,18 @@ test.describe("Quản trị mở rộng - Bao phủ 100% route & thao tác CRUD 
 
     await runStep("Mở /dish-management_admin nhận đơn không phải SCHEDULED sang PROCESSING", async () => {
       await page.goto("/dish-management_admin");
+      await expect(page.getByRole("heading", { name: /Theo dõi & Cập nhật Trạng thái Món ăn/i })).toBeVisible();
       await expect(page.getByText("Phở bò đặc biệt")).toBeVisible();
       await expect(page.getByText("Món đặt lịch hẹn")).toHaveCount(0);
-      await page.getByRole("button", { name: "Accept" }).first().click();
+      await page.getByRole("button", { name: "Bắt đầu làm" }).first().click();
     });
 
-    await runStep("Mở /order-history_admin xem chi tiết Payment Slip", async () => {
+    await runStep("Mở /order-history_admin xem chi tiết phiếu đơn hàng", async () => {
       await page.goto("/order-history_admin");
-      await page.getByRole("button", { name: "Xem" }).first().click();
-      await expect(page.getByText(/Payment Slip 005/i).first()).toBeVisible();
-      await page.getByRole("button", { name: "Hủy" }).click();
+      await expect(page.getByRole("heading", { name: "Lịch sử đơn hàng" })).toBeVisible();
+      await page.getByRole("button", { name: "Xem phiếu" }).first().click();
+      await expect(page.getByRole("heading", { name: /Phiếu đơn #\d+/ })).toBeVisible();
+      await page.getByRole("button", { name: "Đóng" }).click();
     });
   });
 

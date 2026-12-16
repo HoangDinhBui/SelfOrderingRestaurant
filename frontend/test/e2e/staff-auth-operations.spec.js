@@ -49,12 +49,13 @@ test.describe("Nhân viên - Đăng nhập, Chấm công & Vận hành (SR_010 -
 
     await runStep("Mở /dish-management_staff kiểm tra bếp chỉ nhận đơn tại quán, ẩn SCHEDULED", async () => {
       await page.goto("/dish-management_staff");
-      await expect(page.getByRole("heading", { name: "Món chưa thanh toán" })).toBeVisible();
-      const optionTexts = await page.locator("select option").allTextContents();
-      expect(optionTexts.some((t) => t.includes("Order 501"))).toBe(true);
-      expect(optionTexts.some((t) => t.includes("Order 599"))).toBe(false);
+      await expect(page.getByRole("heading", { name: /Theo dõi & Cập nhật Trạng thái Món ăn/i })).toBeVisible();
+      await expect(page.getByText("#501")).toBeVisible();
+      await expect(page.getByText("Phở bò đặc biệt")).toBeVisible();
+      await expect(page.getByText("#599")).toHaveCount(0);
+      await expect(page.getByText("Món đặt lịch hẹn")).toHaveCount(0);
 
-      await page.locator("select").selectOption("501");
+      await page.getByLabel("Tìm kiếm theo bàn").fill("5");
       await expect(page.getByText("Phở bò đặc biệt")).toBeVisible();
     });
   });
@@ -106,7 +107,7 @@ test.describe("Nhân viên - Đăng nhập, Chấm công & Vận hành (SR_010 -
     await seedAuthSession(page, "STAFF");
     await page.route(/\/graphql$/, async (route) => {
       const body = route.request().postData() || "";
-      if (body.includes("query Orders") || body.includes("GetOrders")) {
+      if (body.includes("OrderHistory") || body.includes("query Orders") || body.includes("GetOrders")) {
         return route.fulfill({
           status: 200,
           contentType: "application/json",
@@ -117,6 +118,7 @@ test.describe("Nhân viên - Đăng nhập, Chấm công & Vận hành (SR_010 -
                   orderId: "502",
                   customerName: "Lê Thị Hoa",
                   tableNumber: 5,
+                  orderDate: "2026-12-10T10:00:00",
                   totalAmount: 130000,
                   paymentStatus: "PAID",
                   status: "COMPLETED",
@@ -132,10 +134,12 @@ test.describe("Nhân viên - Đăng nhập, Chấm công & Vận hành (SR_010 -
 
     await runStep("Mở /order-history và xem chi tiết phiếu thanh toán đơn PAID", async () => {
       await page.goto("/order-history");
-      await expect(page.getByText(/Customer Lê Thị Hoa/i)).toBeVisible();
-      await page.getByRole("button", { name: "Xem" }).first().click();
-      await expect(page.getByText(/Payment Slip 005/i).first()).toBeVisible();
-      await page.getByRole("button", { name: "Hủy" }).click();
+      await expect(page.getByText("#502")).toBeVisible();
+      await expect(page.getByText("Đã thanh toán")).toBeVisible();
+      await page.getByRole("button", { name: "Xem phiếu" }).first().click();
+      await expect(page.getByRole("heading", { name: "Phiếu đơn #502" })).toBeVisible();
+      await expect(page.getByText("Phở bò đặc biệt")).toBeVisible();
+      await page.getByRole("button", { name: "Đóng" }).click();
     });
   });
 });
