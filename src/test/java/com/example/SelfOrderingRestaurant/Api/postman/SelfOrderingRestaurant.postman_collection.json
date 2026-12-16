@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "b1f6a890-4c72-4a91-9e3c-8f1d45670001",
     "name": "SelfOrderingRestaurant - Complete API Test Suite (100% Endpoints)",
-    "description": "Bộ sưu tập Postman đầy đủ 19 REST Controllers nghiệp vụ (không dùng Captive WiFi check) + 14 GraphQL Query/Mutation của hệ thống SelfOrderingRestaurant (cổng mặc định http://localhost:8081). Mỗi request đều có sẵn payload chuẩn DTO và test script pm.test(...).",
+    "description": "Bộ sưu tập Postman đầy đủ 100% toàn bộ 20 REST Controllers + 14 GraphQL Query/Mutation của hệ thống SelfOrderingRestaurant (cổng mặc định http://localhost:8081). Mỗi request đều có sẵn payload chuẩn DTO và test script pm.test(...).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -93,7 +93,7 @@
   ],
   "item": [
     {
-      "name": "01. Auth (10 requests)",
+      "name": "01. Authentication & Security (10 requests)",
       "item": [
         {
           "name": "POST Login (Admin/Staff -> save JWT)",
@@ -2655,8 +2655,52 @@
       ]
     },
     {
-      "name": "06. Payment, VNPay & Receipts (11 requests)",
+      "name": "06. Payment, VNPay & Receipts (12 requests)",
       "item": [
+        {
+          "name": "POST Settle Table Cash (Staff/Admin)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204 or 400', function () { pm.expect([204, 400]).to.include(pm.response.code); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/payment/tables/{{tableId}}/cash",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "payment",
+                "tables",
+                "{{tableId}}",
+                "cash"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[\n  1\n]"
+            }
+          }
+        },
         {
           "name": "POST Process Cash Payment (Staff/Admin confirmed)",
           "event": [
@@ -4850,7 +4894,7 @@
       ]
     },
     {
-      "name": "09. Admin Tables, Staff, Shifts, Revenue & Users (28 requests)",
+      "name": "09. Admin Tables, Staff, Shifts, Revenue & Users (32 requests)",
       "item": [
         {
           "name": "GET Admin Tables",
@@ -4968,6 +5012,41 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"capacity\": 6,\n  \"tableStatus\": \"AVAILABLE\",\n  \"location\": \"Gan cua so\"\n}"
+            }
+          }
+        },
+        {
+          "name": "DELETE Admin Delete Table",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status is 204, 404 or 409', function () { pm.expect([204, 404, 409]).to.include(pm.response.code); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/tables/{{tableId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "tables",
+                "{{tableId}}"
+              ]
             }
           }
         },
@@ -5154,7 +5233,124 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"position\": \"Supervisor\",\n  \"salary\": 9000000,\n  \"status\": \"ACTIVE\"\n}"
+              "raw": "{\n  \"fullname\": \"Nhan Vien A\",\n  \"username\": \"staff1\",\n  \"email\": \"staff1@example.com\",\n  \"position\": \"Supervisor\",\n  \"salary\": 9000000,\n  \"status\": \"ACTIVE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "GET Admin Staff Attendance History",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP status is valid (< 500)', function () { pm.expect(pm.response.code).to.be.below(500); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/staff/{{staffId}}/attendance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "staff",
+                "{{staffId}}",
+                "attendance"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST Admin Send Staff Password OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP status is valid (< 500)', function () { pm.expect(pm.response.code).to.be.below(500); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/staff/{{staffId}}/password/otp",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "staff",
+                "{{staffId}}",
+                "password",
+                "otp"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST Admin Change Staff Password via OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('HTTP status is valid (< 500)', function () { pm.expect(pm.response.code).to.be.below(500); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/staff/{{staffId}}/password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "staff",
+                "{{staffId}}",
+                "password"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"123456\",\n  \"newPassword\": \"NewStaffPassword@2026\"\n}"
             }
           }
         },
