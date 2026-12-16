@@ -1,3 +1,4 @@
+import { cartStorageKey } from "../../utils/cartStorage";
 import { useState, useEffect, useContext } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -116,7 +117,7 @@ const Banner = () => {
           ) {
             // Store in localStorage
             localStorage.setItem(
-              "cartData",
+              cartStorageKey(),
               JSON.stringify(response.data.data.orderCart)
             );
             cartFetched = true;
@@ -135,7 +136,7 @@ const Banner = () => {
 
             if (restResponse.data) {
               localStorage.setItem(
-                "cartData",
+                cartStorageKey(),
                 JSON.stringify({
                   items: restResponse.data.items || restResponse.data,
                   totalAmount: restResponse.data.totalAmount || 0,

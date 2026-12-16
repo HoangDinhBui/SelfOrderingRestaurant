@@ -1,3 +1,4 @@
+import { cartStorageKey } from "../../../utils/cartStorage";
 import { useState, useEffect, useContext, useMemo } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { CartContext } from "../../../context/CartContext";
@@ -230,7 +231,7 @@ const Menu = () => {
           updateCartWithGraphQLData(result);
         }
 
-        localStorage.setItem("cartData", JSON.stringify(result));
+        localStorage.setItem(cartStorageKey(), JSON.stringify(result));
       }
 
       console.log("Added to cart:", result);

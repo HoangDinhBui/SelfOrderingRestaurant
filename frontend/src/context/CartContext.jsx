@@ -8,6 +8,7 @@ import React, {
 import axios from "axios";
 
 import { BACKEND_URL, authHeaders } from "../config";
+import { cartStorageKey, CART_KEY_PREFIX, removeLegacyCart } from "../utils/cartStorage";
 // Create a base API instance with consistent configuration
 const API = axios.create({
   baseURL: BACKEND_URL,
@@ -88,7 +89,7 @@ export const CartProvider = ({ children }) => {
   // Save cart data to localStorage
   const saveCartToLocalStorage = (cartData) => {
     try {
-      localStorage.setItem("cartData", JSON.stringify(cartData));
+      localStorage.setItem(cartStorageKey(), JSON.stringify(cartData));
       localStorage.setItem("cartLastUpdated", new Date().toISOString());
     } catch (err) {
       console.error("Error saving cart to localStorage:", err);
@@ -98,7 +99,8 @@ export const CartProvider = ({ children }) => {
   // Load cart data from localStorage
   const loadCartFromLocalStorage = () => {
     try {
-      const cached = localStorage.getItem("cartData");
+      removeLegacyCart();
+      const cached = localStorage.getItem(cartStorageKey());
       if (cached) {
         const parsedData = JSON.parse(cached);
         if (parsedData && parsedData.items) {
@@ -110,6 +112,9 @@ export const CartProvider = ({ children }) => {
     } catch (e) {
       console.error("Error parsing cached cart data:", e);
     }
+    // No cart for this table: do not keep showing another table's items
+    setCartItems([]);
+    updateCartMetrics([]);
     return null;
   };
 
@@ -165,7 +170,7 @@ export const CartProvider = ({ children }) => {
 
   const readCart = () => {
     try {
-      const parsed = JSON.parse(localStorage.getItem("cartData") || "null");
+      const parsed = JSON.parse(localStorage.getItem(cartStorageKey()) || "null");
       return parsed && Array.isArray(parsed.items) ? parsed.items : [];
     } catch {
       return [];
@@ -264,7 +269,7 @@ export const CartProvider = ({ children }) => {
   // Keep every open tab/page in sync, and restore the cart on first load
   useEffect(() => {
     loadCartFromLocalStorage();
-    const onStorage = (e) => e.key === "cartData" && loadCartFromLocalStorage();
+    const onStorage = (e) => e.key && e.key.startsWith(CART_KEY_PREFIX) && loadCartFromLocalStorage();
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
