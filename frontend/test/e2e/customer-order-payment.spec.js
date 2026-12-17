@@ -52,7 +52,7 @@ test.describe("Khách hàng - Thực đơn, Giỏ hàng & Thanh toán (SR_003 - 
       await page.getByRole("button", { name: "+ Ít cay" }).click();
       await page.getByRole("button", { name: "Lưu ghi chú" }).click();
 
-      const savedCart = await page.evaluate(() => JSON.parse(localStorage.getItem("cartData") || "{}"));
+      const savedCart = await page.evaluate(() => JSON.parse(localStorage.getItem("cartData:table5") || "{}"));
       expect(savedCart.items?.[0]?.notes).toBe("Ít cay");
     });
   });
@@ -64,7 +64,7 @@ test.describe("Khách hàng - Thực đơn, Giỏ hàng & Thanh toán (SR_003 - 
     await page.addInitScript(() => {
       localStorage.setItem("tableNumber", "5");
       localStorage.setItem(
-        "cartData",
+        "cartData:table5",
         JSON.stringify({
           items: [{ dishId: 1, dishName: "Phở bò đặc biệt", price: 65000, quantity: 1, notes: "" }],
           totalAmount: 65000,
@@ -140,7 +140,7 @@ test.describe("Khách hàng - Thực đơn, Giỏ hàng & Thanh toán (SR_003 - 
     await page.addInitScript(() => {
       localStorage.setItem("tableNumber", "5");
       localStorage.setItem(
-        "cartData",
+        "cartData:table5",
         JSON.stringify({
           items: [{ dishId: 1, dishName: "Phở bò đặc biệt", price: 65000, quantity: 2, notes: "" }],
           totalAmount: 130000,
