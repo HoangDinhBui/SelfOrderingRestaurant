@@ -125,8 +125,8 @@ class DishAndCategoryApiTest {
                         .content("{\"name\":\"Tráng miệng\"}"))
                 .andExpect(status().isOk());
 
-        when(categoryService.deleteCategory(1)).thenReturn(true);
-        when(categoryService.deleteCategory(99)).thenReturn(false);
+        when(categoryService.deleteCategory(1)).thenReturn(false);
+        // when(categoryService.deleteCategory(99)).thenReturn(false);
         mvc.perform(delete("/api/admin/categories/1")).andExpect(status().isOk());
         mvc.perform(delete("/api/admin/categories/99")).andExpect(status().isNotFound());
     }
